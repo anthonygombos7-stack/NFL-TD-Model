@@ -9,7 +9,8 @@ on:
     - cron: "17 * * * *"
   workflow_dispatch:
 permissions:
-  contents: read
+  # write: the run commits data/track.json (the Top plays track record) so it carries over to the next run
+  contents: write
   pages: write
   id-token: write
 concurrency:
@@ -34,10 +35,20 @@ jobs:
         run: python -m src.tdmodel.run --daily
         env:
           PYTHONUNBUFFERED: "1"
-          # FanDuel prices: add the ODDS_API_KEY secret (the-odds-api.com). ODDS_REFRESH_HOURS is a repo variable:
-          # 24 fits the free 500-credit plan, 1 needs the 20K plan. Without a key the site works with typed-in prices.
+          # FanDuel prices: the ODDS_API_KEY secret (the-odds-api.com). Prices refresh on a fixed schedule that fits the free
+          # 500-credit plan (see odds.py); setting the ODDS_REFRESH_HOURS repo variable (e.g. 1 on a paid plan) refreshes every N hours instead.
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          ODDS_REFRESH_HOURS: ${{ vars.ODDS_REFRESH_HOURS || '24' }}
+          ODDS_REFRESH_HOURS: ${{ vars.ODDS_REFRESH_HOURS || '' }}
+      - name: Save the track record
+        run: |
+          if ! git diff --quiet -- data/track.json 2>/dev/null || [ -n "$(git ls-files --others --exclude-standard data/track.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/track.json
+            git commit -m "Update Top plays track record"
+            git pull --rebase --autostash origin main || true
+            git push || echo "track record push failed, will retry next run"
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

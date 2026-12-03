@@ -26,7 +26,7 @@ DRIVER_GROUPS = {
     "defense": ["oppTDs", "oppXTD", "oppRzRate", "oppRzTrips", "oppRushEPA", "oppPassEPA"],
     "conditions": ["home", "dome"],
     "weather": ["rainRec", "windRec", "coldRec", "snowRec", "snowRush"],
-    "role": ["isQB", "isRB", "isWR", "experience", "seasonGames", "dropbacks"],
+    "role": ["isQB", "isRB", "isWR", "experience", "seasonGames", "dropbacks", "qbRush", "qbGoal", "qbCarries", "qbLogX", "qbImplied"],
 }
 VERSIONS = [{"kind": k, "halflife": h} for k in ("glm", "gbm", "logistic") for h in (4, 8, 16)]
 def features(df, h):
@@ -89,6 +89,14 @@ def features(df, h):
 
     for p in POSITIONS[:-1]:
         X["is" + p] = (df["pos"] == p).astype(int)
+    # quarterbacks score by running (sneaks, scrambles, designed runs at the goal line), on a different curve from
+    # everyone else; without these the model underrated running QBs (rated 30%+, they scored 51% of the time)
+    q = X["isQB"]
+    X["qbRush"] = q * X["xRush"]
+    X["qbGoal"] = q * X["goalCarries"]
+    X["qbCarries"] = q * X["carries"]
+    X["qbLogX"] = q * X["logXTD"]
+    X["qbImplied"] = q * X["implied"]
     return X
 def loadFeatures():
     df = pd.read_csv(DATA + "features.csv", parse_dates=["date"], low_memory=False)

@@ -4,17 +4,28 @@ import json
 import datetime
 import requests
 import pandas as pd
-from src.tdmodel.download import RAW
-# live anytime touchdown prices from The Odds API (the-odds-api.com): FanDuel plus every other US sportsbook, matched to
-# the model's players. Asking for all US books costs the same 1 credit per game as FanDuel alone (credits count markets x
-# regions, not books), which gives a market consensus, the best price and line movement for free.
-# needs the ODDS_API_KEY secret. Each game costs 1 credit per refresh (one market, one region, FanDuel only), so the
-# refresh interval is set by ODDS_REFRESH_HOURS (default 24, which fits the free 500-credit plan; 1 needs a paid plan).
-# Between refreshes the previous prices are reused from the live site's odds.json, so hourly site updates cost nothing.
+from zoneinfo import ZoneInfo
+# live anytime and first touchdown prices from The Odds API (the-odds-api.com): FanDuel plus every other US sportsbook,
+# matched to the model's players. Asking for all US books costs the same as FanDuel alone (credits count markets x regions,
+# not books), which gives a market consensus, the best price and line movement for free.
+#
+# Refreshes run on a fixed schedule (Eastern time) so the free 500-credit plan goes where it matters:
+#   Tuesday 10 AM   opening prices, every game in the next 8 days            anytime            ~1 credit a game
+#   Friday 10 AM    every game still to come                                 anytime            ~1 credit a game
+#   Sunday 11 AM    Sunday and Sunday night games (the near-kickoff price)   anytime + first TD ~2 credits a game
+#   Thu, Sat, Mon 5 PM  that night's games                                   anytime + first TD ~2 credits a game
+# About 60-75 credits a week. A missed hourly run catches up within 6 hours. Setting ODDS_REFRESH_HOURS (for example 1
+# on a paid plan) switches back to refreshing every N hours. Between refreshes the previous prices are reused from the
+# live site's odds.json, so the hourly site updates cost nothing.
 API = "https://api.the-odds-api.com/v4/sports/americanfootball_nfl"
 LIVE_ODDS = "https://anthonygombos7-stack.github.io/NFL-TD-Model/odds.json"
 OUTPUT = "webapp/odds.json"
-MARKET = "player_anytime_td"
+ANYTIME = "player_anytime_td"
+FIRST = "player_1st_td"
+EASTERN = ZoneInfo("America/New_York")
+# (weekday Mon=0, hour ET, name, window in days ahead, include first TD)
+SLOTS = [(1, 10, "open", 8, False), (4, 10, "midweek", 5, False), (6, 11, "sunday", 1.1, True),
+         (3, 17, "thursday", 0.4, True), (5, 17, "saturday", 0.4, True), (0, 17, "monday", 0.4, True)]
 NICKNAMES = {
     "Cardinals": "ARI", "Falcons": "ATL", "Ravens": "BAL", "Bills": "BUF", "Panthers": "CAR", "Bears": "CHI", "Bengals": "CIN",
     "Browns": "CLE", "Cowboys": "DAL", "Broncos": "DEN", "Lions": "DET", "Packers": "GB", "Texans": "HOU", "Colts": "IND",
@@ -29,6 +40,9 @@ def normName(name):
     n = re.sub(r"[.'’\-]", " ", str(name).lower())
     n = re.sub(r"\b(jr|sr|ii|iii|iv|v)\b", " ", n)
     return " ".join(n.split())
+def implied(price):
+    price = float(price)
+    return 100 / (price + 100) if price > 0 else -price / (-price + 100)
 def previous():
     try:
         r = requests.get(LIVE_ODDS, timeout=30)
@@ -40,17 +54,29 @@ def previous():
         with open(OUTPUT) as f:
             return json.load(f)
     return None
-def fetchBooks(key, days=8):
+def dueSlot(now, done):
+    # the most recent scheduled refresh in the last 6 hours that hasn't run yet (keyed by its date, so each runs once)
+    local = now.astimezone(EASTERN)
+    for back in range(0, 7):
+        t = local - datetime.timedelta(hours=back)
+        for wd, hour, name, days, first in SLOTS:
+            if t.weekday() == wd and t.hour == hour:
+                key = f"{t.date()}-{name}"
+                if key not in done:
+                    return key, days, first
+    return None
+def fetchBooks(key, days, withFirst):
     now = datetime.datetime.now(datetime.timezone.utc)
     events = requests.get(f"{API}/events", params={"apiKey": key}, timeout=60)
     events.raise_for_status()
-    prices, remaining = [], None
+    prices, remaining, games = [], None, []
+    markets = f"{ANYTIME},{FIRST}" if withFirst else ANYTIME
     for ev in events.json():
         start = datetime.datetime.fromisoformat(ev["commence_time"].replace("Z", "+00:00"))
         # only games still to start within the window, so credits aren't spent on finished or far-off games
         if not (now < start < now + datetime.timedelta(days=days)):
             continue
-        r = requests.get(f"{API}/events/{ev['id']}/odds", params={"apiKey": key, "regions": "us", "markets": MARKET,
+        r = requests.get(f"{API}/events/{ev['id']}/odds", params={"apiKey": key, "regions": "us", "markets": markets,
                                                                      "oddsFormat": "american"}, timeout=60)
         remaining = r.headers.get("x-requests-remaining", remaining)
         if r.status_code in (401, 429):
@@ -59,51 +85,65 @@ def fetchBooks(key, days=8):
         if not r.ok:
             continue
         home, away = teamAbbr(ev["home_team"]), teamAbbr(ev["away_team"])
+        games.append(f"{away}@{home}")
         for book in r.json().get("bookmakers", []):
             for market in book.get("markets", []):
-                if market.get("key") != MARKET:
+                if market.get("key") not in (ANYTIME, FIRST):
                     continue
                 for o in market.get("outcomes", []):
-                    # anytime TD outcomes carry the player in "description" (name is "Yes"); some feeds put the player in "name"
+                    # touchdown scorer outcomes carry the player in "description" (name is "Yes"); some feeds put him in "name"
                     player = o.get("description") or o.get("name")
                     if not player or str(o.get("name", "")).lower() == "no":
                         continue
                     prices.append({"player": player, "price": o.get("price"), "book": book.get("key"), "bookName": book.get("title"),
-                                   "home": home, "away": away, "updated": market.get("last_update")})
-    return prices, remaining
+                                   "market": market["key"], "home": home, "away": away, "start": ev["commence_time"],
+                                   "updated": market.get("last_update")})
+    return prices, remaining, games
 def updateOdds():
     key = os.environ.get("ODDS_API_KEY", "").strip()
-    hours = float(os.environ.get("ODDS_REFRESH_HOURS", "24") or 24)
-    old = previous()
+    every = os.environ.get("ODDS_REFRESH_HOURS", "").strip()
+    old = previous() or {}
+    if old.get("version") != 3:
+        old = {"prices": [p | {"market": p.get("market", ANYTIME)} for p in old.get("prices", [])], "history": old.get("history", {}),
+               "fetched": old.get("fetched"), "remaining": old.get("remaining"), "slots": {}}
     if not key:
         print("Odds: no ODDS_API_KEY set, FanDuel prices are typed in by hand")
+        return old if old.get("prices") else None
+    now = datetime.datetime.now(datetime.timezone.utc)
+    done = old.get("slots", {})
+    if every and every not in ("0", "24"):
+        age = now - datetime.datetime.fromisoformat(old["fetched"]) if old.get("fetched") else datetime.timedelta(days=99)
+        slot = (f"every-{now.isoformat(timespec='minutes')}", 8, True) if age >= datetime.timedelta(hours=float(every)) - datetime.timedelta(minutes=10) else None
+    else:
+        slot = dueSlot(now, done) or (("first-fetch", 8, False) if not old.get("prices") else None)
+    if not slot:
+        print(f"Odds: no refresh due, reusing prices from {old.get('fetched')}")
+        with open(OUTPUT, "w") as f:
+            json.dump(old, f)
         return old
-    if old and old.get("fetched") and old.get("version") == 2:
-        age = datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(old["fetched"])
-        if age < datetime.timedelta(hours=hours) - datetime.timedelta(minutes=10):
-            print(f"Odds: reusing FanDuel prices from {old['fetched']} (refresh every {hours:g}h)")
-            with open(OUTPUT, "w") as f:
-                json.dump(old, f)
-            return old
+    name, days, withFirst = slot
     try:
-        prices, remaining = fetchBooks(key)
+        prices, remaining, games = fetchBooks(key, days, withFirst)
     except requests.RequestException as error:
         print("Odds: fetch failed, keeping previous prices", error)
         return old
-    fetched = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-    data = {"version": 2, "fetched": fetched, "remaining": remaining, "prices": prices,
-            "history": addHistory(old.get("history", {}) if old else {}, prices, fetched)}
+    fetched = now.isoformat(timespec="seconds")
+    # replace prices only for the games just fetched (and drop games that have started); keep the rest
+    refreshed = {(g, m) for g in games for m in ([ANYTIME, FIRST] if withFirst else [ANYTIME])}
+    keep = [p for p in old.get("prices", []) if (f"{p['away']}@{p['home']}", p.get("market", ANYTIME)) not in refreshed
+            and (not p.get("start") or datetime.datetime.fromisoformat(p["start"].replace("Z", "+00:00")) > now)]
+    data = {"version": 3, "fetched": fetched, "remaining": remaining, "prices": keep + prices,
+            "history": addHistory(old.get("history", {}), [p for p in prices if p["market"] == ANYTIME], fetched),
+            "slots": {k: v for k, v in list({**done, name: fetched}.items())[-40:]}}
     with open(OUTPUT, "w") as f:
         json.dump(data, f)
     books = len({p["book"] for p in prices})
-    print(f"Odds: {len(prices)} anytime TD prices from {books} books ({sum(p['book'] == 'fanduel' for p in prices)} FanDuel), {remaining} credits left")
+    first = sum(p["market"] == FIRST for p in prices)
+    print(f"Odds ({name}): {len(prices)} prices for {len(games)} games from {books} books ({first} first-TD), {remaining} credits left")
     return data
-def implied(price):
-    price = float(price)
-    return 100 / (price + 100) if price > 0 else -price / (-price + 100)
 def summarise(rows):
-    # one player's prices across books: FanDuel's, the market median chance of the other books (book margin included),
-    # and the best price on offer
+    # one player's anytime prices across books: FanDuel's, the market median chance of the other books (book margin
+    # included) and the best price on offer
     fd = rows.loc[rows["book"] == "fanduel", "price"]
     others = rows[rows["book"] != "fanduel"]
     best = rows.loc[rows["price"].astype(float).idxmax()]
@@ -121,40 +161,48 @@ def addHistory(history, prices, fetched, keep=30):
         sm = summarise(rows)
         history.setdefault(key, []).append([fetched, sm["fd"], None if sm["mkt"] is None else round(sm["mkt"], 4)])
         history[key] = history[key][-keep:]
-    # drop players whose games are no longer listed
-    live = set(table["key"])
-    return {k: v for k, v in history.items() if k in live}
+    return {k: v[-keep:] for k, v in history.items()}
+def findPlayer(g, r):
+    full = normName(r.get("fullName") if isinstance(r.get("fullName"), str) else r["name"])
+    hit = g[g["key"] == full]
+    if hit.empty:
+        parts = full.split()
+        if len(parts) >= 2:
+            hit = g[g["key"].map(lambda k: k.split()[-1:] == parts[-1:] and k[:1] == parts[0][:1])]
+    return hit if not hit.empty and hit["key"].nunique() == 1 else None
 def matchOdds(pred, odds):
     # attach prices to each upcoming prediction row by matchup + normalised name (falls back to last name + first initial)
     if not odds or not odds.get("prices"):
         return {}
     table = pd.DataFrame(odds["prices"])
-    if "book" not in table.columns:
-        table["book"] = "fanduel"
+    for col, default in (("book", "fanduel"), ("market", ANYTIME)):
+        if col not in table.columns:
+            table[col] = default
     table["key"] = table["player"].map(normName)
     history = odds.get("history", {})
     out = {}
-    rows = pred[pred["upcoming"] == True]
-    for _, r in rows.iterrows():
+    up = pred[pred["upcoming"] == True]
+    # teams that meet twice (division rivals): prices belong to their next meeting only
+    pair = up.apply(lambda r: "-".join(sorted([r["team"], r["opp"]])), axis=1)
+    up = up[up["week"] == up.groupby(pair)["week"].transform("min")]
+    for _, r in up.iterrows():
         # the same matchup, so a player's price only lands on the game it was posted for
         g = table[((table["home"] == r["team"]) & (table["away"] == r["opp"])) | ((table["home"] == r["opp"]) & (table["away"] == r["team"]))]
         if g.empty:
             continue
-        full = normName(r.get("fullName") if isinstance(r.get("fullName"), str) else r["name"])
-        hit = g[g["key"] == full]
-        if hit.empty:
-            parts = full.split()
-            if len(parts) >= 2:
-                hit = g[g["key"].map(lambda k: k.split()[-1:] == parts[-1:] and k[:1] == parts[0][:1])]
-        if hit.empty or hit["key"].nunique() > 1:
-            continue
-        sm = summarise(hit)
-        first = hit.iloc[0]
-        hist = history.get(f"{first['away']}@{first['home']}|{first['key']}", [])
-        if len(hist) > 1:
-            sm["open"] = hist[0][1:]
-            sm["openAt"] = hist[0][0]
-        out[(r["game_id"], r["playerId"])] = sm
+        hit = findPlayer(g[g["market"] == ANYTIME], r)
+        sm = summarise(hit) if hit is not None else {}
+        if hit is not None:
+            first = hit.iloc[0]
+            hist = history.get(f"{first['away']}@{first['home']}|{first['key']}", [])
+            if len(hist) > 1:
+                sm["open"] = hist[0][1:]
+                sm["openAt"] = hist[0][0]
+        f1 = findPlayer(g[(g["market"] == FIRST) & (g["book"] == "fanduel")], r)
+        if f1 is not None:
+            sm["fd1"] = int(f1["price"].iloc[0])
+        if sm:
+            out[(r["game_id"], r["playerId"])] = sm
     return out
 if __name__ == "__main__":
     updateOdds()

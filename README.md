@@ -9,6 +9,7 @@ Each player's chance of scoring is predicted from pregame information only:
 - his **share of his team's xTD** times the **touchdowns Vegas expects his team to score** (implied points from the spread and total)
 - red-zone share, goal-line carries and targets (inside the 5), target share, air yards, his actual recent touchdowns
 - end-zone targets (passes thrown at or past the goal line), goal-line share and offensive snap share
+- **quarterback rushing**: QBs score mostly by running (sneaks, scrambles, designed runs at the goal line), so they get their own rushing and goal-line terms
 - his team's red-zone trips per game and red-zone touchdown rate, pace and pass rate
 - how many touchdowns the opponent allows to his position, its red-zone touchdown rate allowed and EPA allowed per run and per pass
 - **teammates who are out**: usage left by teammates ruled Out or off the active roster is credited to whoever is left at the position (learned from every week's injury report and roster since 2012)
@@ -19,14 +20,16 @@ Touchdowns are anything the player scores himself (rushing, receiving, returns, 
 
 Poisson, logistic and boosted-tree versions with different recency windows are all scored with a walk-forward backtest
 (each season from 2016 is predicted by a model trained only on earlier seasons), and the version with the lowest log loss is used.
-Current backtest: log loss 0.4773 against 0.511 for the best simple baseline, and the model is well calibrated from 5% to 50%.
+Current backtest: log loss 0.4767 against 0.511 for the best simple baseline, and the model is well calibrated from 5% to 50%.
 
 ## The site
 
 - **Week picker**: every week of the season. Played weeks show what the model said that morning (fit only on earlier games) and who scored; the next week is live; later weeks are an early look with estimated team totals until Vegas posts lines.
 - **Player report** (click any player): a letter grade from his chance to score, the reasons ranked by how much each moves the model, opportunity metrics with percentiles against his position, Next Gen Stats and PFR advanced stats, and his game log with xTD.
 - **Top plays** (one tap from the board, which opens sorted by chance to score): players with a 20%+ chance whose FanDuel price is at least 2 points under the model's chance, biggest edge first. Anyone on the injury report, just back from an absence, or priced 10+ points lower by the other books than by the model is left out.
-- **5,000 simulated games per game** (run in the browser, settings fitted in `src/tdmodel/simulate.py` on 2016-25): a shared game script lifts or sinks both offenses, each team's touchdown count is drawn (tighter than a plain Poisson, since a team only has so many drives), and each touchdown goes to a player by his expected TDs after a per-game shake-up within his position group. Gives each player's **2+ TDs** and **first TD** chance, each team's touchdown distribution on the game cards, and same-game parlays straight from the simulated games. Checked against 2016-25: anytime chances within 0.2 pts of the model, 2+ TD rates within about half a point, opponents scoring together 1.10× their odds multiplied (actual 1.09), two RBs on one team 0.89× (actual 0.86).
+- **Top plays record** (Results tab): every Top play is logged automatically at FanDuel's price when it first qualifies, its closing price is kept until kickoff, and it's graded after the game at $100 a bet, with profit, ROI and how often it beat the closing price. Stored in `data/track.json`, which the hourly run commits.
+- **My bets**: log a single from a player's report or a parlay from the slip; bets are graded automatically and totalled. Saved in the browser, with a backup/restore box to move them between devices.
+- **5,000 simulated games per game** (run in the browser, settings fitted in `src/tdmodel/simulate.py` on 2016-25): a shared game script lifts or sinks both offenses, each team's touchdown count is drawn (tighter than a plain Poisson, since a team only has so many drives), and each touchdown goes to a player by his expected TDs after a per-game shake-up within his position group. Gives each player's **first TD** chance (with FanDuel's first-TD price when it's pulled), each team's touchdown distribution on the game cards, and same-game parlays straight from the simulated games. Checked against 2016-25: anytime chances within 0.2 pts of the model, 2+ TD rates within about half a point, opponents scoring together 1.10× their odds multiplied (actual 1.09), two RBs on one team 0.89× (actual 0.86).
 - **This week**: every player's chance, the fair American price, a box for the FanDuel price and the edge (model chance minus FanDuel's implied chance). Tap + to build a slip; it shows the combined chance, fair parlay price and expected return. Same-game legs are adjusted by how often those positions actually score together in the backtest (teammates cannibalise, opponents in a shootout rise together).
 - **By game**: each team's likeliest scorers with Vegas implied points.
 - **Results**: what the model said before kickoff and who scored, plus every week this season.
@@ -57,7 +60,7 @@ FanDuel has no public API, so prices come from [The Odds API](https://the-odds-a
 
 1. Sign up at the-odds-api.com and copy your API key.
 2. In this repo: Settings → Secrets and variables → Actions → **New repository secret**, name `ODDS_API_KEY`, paste the key.
-3. Optional: under the **Variables** tab add `ODDS_REFRESH_HOURS`. Each refresh costs about 1 credit per game (about 15 a week). The default of `24` fits the free 500-credit plan; `1` (hourly) needs the 20,000-credit plan.
+3. Prices refresh on a fixed Eastern-time schedule built for the free 500-credit plan: Tuesday 10 AM (opening prices), Friday 10 AM, Sunday 11 AM (near-kickoff prices plus FanDuel first-TD prices) and 5 PM on Thursday, Saturday and Monday for that night's game (also with first TD). About 60-75 credits a week. On a paid plan, add the repo variable `ODDS_REFRESH_HOURS` (for example `1`) to refresh every N hours instead.
 
 Prices show in green on the board and feed the edge, "Best edges" sort, player report and parlay slip. A price you type always overrides FanDuel's.
 

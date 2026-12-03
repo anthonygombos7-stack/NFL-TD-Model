@@ -95,6 +95,8 @@ def exportSite():
     from src.tdmodel.odds import updateOdds, matchOdds
     odds = updateOdds()
     fanduel = matchOdds(pred, odds)
+    from src.tdmodel.track import updateTrack, summary as trackSummary
+    track = trackSummary(updateTrack(pred, fanduel))
     games = pd.read_csv(RAW + "games.csv")
     h = report["chosen"]["halflife"]
     season = int(pred["season"].max())
@@ -167,7 +169,7 @@ def exportSite():
                          "predicted": g["prob"].sum(), "scorers": int((g["tds"] > 0).sum())})
         weeks.append(item)
     data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
-            "teamNames": TEAM_NAMES, "missing": missing, "sim": simParams(),
+            "teamNames": TEAM_NAMES, "missing": missing, "sim": simParams(), "track": track,
             "odds": {"fetched": odds.get("fetched"), "remaining": odds.get("remaining"), "matched": sum(v.get("fd") is not None for v in fanduel.values()),
                      "books": len({p.get("book", "fanduel") for p in odds.get("prices", [])})} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
     with open(OUTPUT, "w") as f:

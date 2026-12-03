@@ -1,0 +1,92 @@
+import os
+import json
+import datetime
+import pandas as pd
+from src.tdmodel.download import DATA, RAW
+from src.tdmodel.odds import implied
+# Top plays track record, kept in data/track.json and committed by the hourly GitHub run so it survives between runs.
+# A player is logged the first time he qualifies as a Top play (the same rules as the site: 20%+ chance, FanDuel price at
+# least 2 points under the model, not on the injury report or just back, other books no more than 10 points below the
+# model), at FanDuel's price at that moment. Until kickoff his latest FanDuel price is kept as the closing price.
+# After the game the play is graded: profit on a $100 bet, and closing-line value (did the price move toward the model?).
+# A player who doesn't play is void, as FanDuel voids it.
+TRACK = DATA + "track.json"
+STAKE = 100
+RULES = {"minChance": 0.2, "minEdge": 0.02, "maxModelOverMarket": 0.10}
+def load():
+    if os.path.exists(TRACK):
+        with open(TRACK) as f:
+            return json.load(f)
+    return {"stake": STAKE, "rules": RULES, "plays": {}}
+def qualifies(r, m):
+    fd = m.get("fd")
+    if fd is None or r["prob"] < RULES["minChance"]:
+        return False
+    if isinstance(r.get("injury"), str) or r.get("returning") == True:
+        return False
+    if m.get("mkt") is not None and r["prob"] - m["mkt"] > RULES["maxModelOverMarket"]:
+        return False
+    return r["prob"] - implied(fd) >= RULES["minEdge"]
+def profit(price, won):
+    dec = 1 + price / 100 if price > 0 else 1 + 100 / -price
+    return round(STAKE * (dec - 1), 2) if won else -STAKE
+def updateTrack(pred, prices):
+    track = load()
+    plays = track["plays"]
+    games = pd.read_csv(RAW + "games.csv").set_index("game_id")
+    now = datetime.datetime.now(datetime.timezone.utc)
+    def started(gid):
+        g = games.loc[gid] if gid in games.index else None
+        if g is None or pd.isna(g["gameday"]):
+            return False
+        from zoneinfo import ZoneInfo
+        kick = datetime.datetime.fromisoformat(f"{g['gameday']}T{g['gametime'] if isinstance(g['gametime'], str) else '13:00'}").replace(tzinfo=ZoneInfo("America/New_York"))
+        return kick <= now
+    stamp = now.isoformat(timespec="minutes")
+    # log new plays and keep closing prices current for games not yet started
+    for _, r in pred[pred["upcoming"] == True].iterrows():
+        key = f"{r['game_id']}|{r['playerId']}"
+        m = prices.get((r["game_id"], r["playerId"]))
+        if not m or started(r["game_id"]):
+            continue
+        if key in plays:
+            if m.get("fd") is not None:
+                plays[key]["close"] = m["fd"]
+                plays[key]["closeAt"] = stamp
+                plays[key]["closeProb"] = round(float(r["prob"]), 4)
+        elif qualifies(r, m):
+            plays[key] = {"season": int(r["season"]), "week": int(r["week"]), "game": r["game_id"], "playerId": r["playerId"],
+                          "name": r["fullName"] if isinstance(r.get("fullName"), str) else r["name"], "team": r["team"], "opp": r["opp"],
+                          "pos": r["pos"], "prob": round(float(r["prob"]), 4), "price": int(m["fd"]), "flaggedAt": stamp,
+                          "market": round(m["mkt"], 4) if m.get("mkt") is not None else None, "close": int(m["fd"]), "closeAt": stamp}
+    # grade finished games
+    played = pred[pred["upcoming"] != True].set_index(["game_id", "playerId"])
+    for key, p in plays.items():
+        if p.get("result") or p["game"] not in games.index or pd.isna(games.loc[p["game"], "home_score"]):
+            continue
+        if (p["game"], p["playerId"]) in played.index:
+            won = float(played.loc[(p["game"], p["playerId"]), "tds"]) > 0
+            p["result"] = "won" if won else "lost"
+            p["profit"] = profit(p["price"], won)
+        else:
+            p["result"], p["profit"] = "void", 0.0
+        p["clv"] = round(implied(p["close"]) - implied(p["price"]), 4)
+    track["updated"] = stamp
+    with open(TRACK, "w") as f:
+        json.dump(track, f, indent=1, sort_keys=True)
+    return track
+def summary(track):
+    plays = list(track["plays"].values())
+    graded = [p for p in plays if p.get("result") in ("won", "lost")]
+    def block(ps):
+        won = sum(p["result"] == "won" for p in ps)
+        prof = sum(p["profit"] for p in ps)
+        return {"bets": len(ps), "won": won, "lost": len(ps) - won, "profit": round(prof, 2),
+                "roi": round(prof / (STAKE * len(ps)), 4) if ps else None,
+                "clv": round(sum(p["clv"] for p in ps) / len(ps), 4) if ps else None,
+                "beatClose": sum(p["clv"] > 0 for p in ps), "expected": round(sum(p["prob"] for p in ps), 2)}
+    weeks = {}
+    for p in graded:
+        weeks.setdefault(p["week"], []).append(p)
+    return {"stake": STAKE, "overall": block(graded), "weeks": {w: block(ps) for w, ps in sorted(weeks.items())},
+            "plays": sorted(plays, key=lambda p: (p["week"], p.get("result") is None, -p["prob"] + implied(p["price"])))}

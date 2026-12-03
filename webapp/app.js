@@ -192,9 +192,9 @@ function simGame(gid) {
   const index = {}, out = { teams, res, index, players: {} };
   let j = 0;
   teams.forEach((t) => t.rows.forEach((r) => {
-    let a = 0, two = 0, fst = 0;
-    for (let s = 0; s < SIMS; s++) { const v = res.tds[s * res.n + j]; if (v) a++; if (v > 1) two++; if (res.first[s] === j) fst++; }
-    index[r.id] = j; out.players[r.id] = { any: a / SIMS, two: two / SIMS, first: fst / SIMS }; j++;
+    let a = 0, fst = 0;
+    for (let s = 0; s < SIMS; s++) { if (res.tds[s * res.n + j]) a++; if (res.first[s] === j) fst++; }
+    index[r.id] = j; out.players[r.id] = { any: a / SIMS, first: fst / SIMS }; j++;
   }));
   out.dist = res.teamN.map((arr) => { const d = [0, 0, 0, 0, 0, 0]; arr.forEach((v) => d[Math.min(v, 5)]++); return d.map((c) => c / SIMS); });
   out.noTD = res.first.reduce((a, v) => a + (v === -1 ? 1 : 0), 0) / SIMS;
@@ -255,7 +255,10 @@ function renderSlip() {
     <label class="kv" for="slipOdds"><span>FanDuel parlay price</span><input id="slipOdds" type="text" placeholder="${allPriced ? "auto" : "+650"}" value="${esc(state.slipOdds)}" style="width:96px;text-align:right"></label>
     ${verdict}
     <p class="note">${sameGame && simmed ? `Same-game legs from ${SIMS.toLocaleString()} simulated games: ${corr < 1 ? "down" : "up"} ${Math.abs((corr - 1) * 100).toFixed(0)}% from their odds multiplied. Teammates take touchdowns from each other (two RBs on one team hit together about 12% less often), while players on opposite sides rise together in shootouts (about 10% more).` : sameGame ? `Same-game legs adjusted ${corr < 1 ? "down" : "up"} ${Math.abs((corr - 1) * 100).toFixed(0)}% from the backtest: teammates cannibalise each other's touchdowns (two RBs on one team hit together about 12% less often than their odds multiplied), while players on opposite sides of a game hit together about 10% more (shootouts).` : "Different games are treated as independent."}</p>
+    <div class="logbet"><label>Stake $ <input id="slipStake" type="text" value="100"></label>
+      <button class="chip" id="logSlip" ${book == null ? "disabled title=\"Enter the FanDuel price first\"" : ""}>Log this bet${book != null ? ` at ${fmtOdds(book)}` : ""}</button><span class="note" id="slipMsg" style="margin:0"></span></div>
     <button class="chip" id="clearSlip" style="margin-top:8px">Clear slip</button>`;
+  state.slipBook = book;
 }
 function renderGames() {
   const played = isPlayed();
@@ -269,7 +272,7 @@ function renderGames() {
       const distTxt = dist ? `<div class="tdist" title="Touchdowns by this team's players in ${SIMS.toLocaleString()} simulated games">${dist.map((v, k) => `<span><em>${Math.round(v * 100)}%</em><i style="height:${Math.round(v / Math.max(...dist) * 34)}px"></i><b>${k === 5 ? "5+" : k}</b></span>`).join("")}</div>` : "";
       return `<div class="teamcol"><h4>${esc(team(t))} ${score != null ? `<span class="score">${score}</span>` : `<span>${imp == null ? "" : imp.toFixed(1) + (g.estimated ? " est." : "") + " implied pts"}</span>`}</h4>
         ${distTxt}
-        ${ps.map((r) => `<div class="mini" data-open="${esc(r.id)}"><span class="who"><b style="font-weight:500">${esc(name(r.id))}${injury(r)}</b>${sim && sim.players[r.id] ? `<small class="simline">2+ ${pct(sim.players[r.id].two)} · 1st TD ${pct(sim.players[r.id].first)}</small>` : ""}</span>${bar(r.p, 62)}<span class="num">${played ? result(r) : fair(r.p)}</span></div>`).join("") || `<p class="note">No players priced.</p>`}</div>`;
+        ${ps.map((r) => `<div class="mini" data-open="${esc(r.id)}"><span class="who"><b style="font-weight:500">${esc(name(r.id))}${injury(r)}</b>${sim && sim.players[r.id] ? `<small class="simline">1st TD ${pct(sim.players[r.id].first)}${r.mk && r.mk.fd1 != null ? ` · FanDuel ${fmtOdds(r.mk.fd1)}` : ""}</small>` : ""}</span>${bar(r.p, 62)}<span class="num">${played ? result(r) : fair(r.p)}</span></div>`).join("") || `<p class="note">No players priced.</p>`}</div>`;
     };
     const meta = (g.awayScore != null ? "Final" : `${kickoff(g)}${g.total != null ? " · total " + g.total : ""}`) + (wxText(g) ? " · " + wxText(g) : g.roof && ["dome", "closed"].includes(g.roof) ? " · indoors" : "");
     return `<article class="panel game"><header><h3>${esc(g.away)} @ ${esc(g.home)}</h3><span class="meta">${esc(meta)}</span></header>
@@ -417,6 +420,10 @@ function openReport(id) {
       ${valueLine ? `<div style="grid-column:1/-1">${valueLine}</div>` : ""}
       ${r.td != null ? `<div class="kv" style="grid-column:1/-1"><span>Result</span><b>${result(r)}</b></div>` : ""}
     </div>
+    ${isPlayed() ? "" : `<div class="panel why"><h3 style="margin:0">Log a bet</h3><div class="logbet">
+      <label>Odds <input id="betOdds" type="text" value="${priceOf(r) != null ? fmtOdds(priceOf(r)) : ""}" placeholder="+150"></label>
+      <label>Stake $ <input id="betStake" type="text" value="100"></label>
+      <button class="chip" data-logsingle="${esc(r.id)}">Log anytime TD bet</button><span class="note" id="betDone" style="margin:0"></span></div></div>`}
     ${simPanel(r)}
     ${marketPanel(r)}
     <div class="panel why"><h3 style="margin:0">Why ${letter}</h3><ul>${why.map((w) => `<li class="${w.cls}">${esc(w.text)}</li>`).join("")}</ul>
@@ -437,10 +444,10 @@ function simPanel(r) {
   const atLeast = (k) => dist.slice(k).reduce((a, b) => a + b, 0);
   return `<div class="panel why"><h3 style="margin:0">${SIMS.toLocaleString()} simulated games</h3>
     <div class="kv"><span>Scores (anytime)</span><b>${pct(me.any, 1)} (${fair(me.any)})</b></div>
-    <div class="kv"><span>2+ touchdowns</span><b>${pct(me.two, 1)} (${fair(me.two)})</b></div>
     <div class="kv"><span>First touchdown of the game</span><b>${pct(me.first, 1)} (${fair(me.first)})</b></div>
+    ${r.mk && r.mk.fd1 != null ? `<div class="kv"><span>FanDuel first TD</span><b>${fmtOdds(r.mk.fd1)} (${pct(implied(r.mk.fd1), 1)}) · edge <span class="${me.first - implied(r.mk.fd1) > 0 ? "hit" : "miss"}">${me.first - implied(r.mk.fd1) > 0 ? "+" : ""}${((me.first - implied(r.mk.fd1)) * 100).toFixed(1)}</span></b></div>` : ""}
     <div class="kv"><span>${esc(team(r.t))} skill players score 3+ TDs</span><b>${pct(atLeast(3))}</b></div>
-    <p class="note" style="margin-top:8px">Each game is played ${SIMS.toLocaleString()} times: a shared game script (shootout or slog), each team's touchdown count, and every touchdown handed to a player by his role. First touchdown leaves out defensive and special-teams scores, which FanDuel counts, so it runs a bit high.</p></div>`;
+    <p class="note" style="margin-top:8px">Each game is played ${SIMS.toLocaleString()} times: a shared game script (shootout or slog), each team's touchdown count, and every touchdown handed to a player by his role. First touchdown leaves out defensive and special-teams scores, which FanDuel counts, so the model's first-TD chance runs a bit high and its edges a bit generous.</p></div>`;
 }
 function marketPanel(r) {
   const m = r.mk;
@@ -460,12 +467,72 @@ function marketPanel(r) {
     ${m.open ? line(`Since ${openTxt}`, `FanDuel ${m.open[0] != null ? fmtOdds(m.open[0]) : "–"} → ${m.fd != null ? fmtOdds(m.fd) : "–"}`) : ""}
     ${read ? `<p class="note" style="margin-top:8px">${read} Book prices include their margin, so the market chance runs a few points high.</p>` : ""}</div>`;
 }
+// ---------- Top plays record ($100 a bet, logged and graded by the hourly run) ----------
+const money = (v) => (v < 0 ? "−$" : "+$") + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
+function renderTrack() {
+  const T = D.track;
+  if (!T) { $("trackStats").innerHTML = ""; $("trackTable").innerHTML = ""; return; }
+  const o = T.overall;
+  $("trackStats").innerHTML = o.bets ? [
+    [money(o.profit), `profit on ${o.bets} graded plays at $${T.stake} each (ROI ${(o.roi * 100).toFixed(1)}%)`],
+    [`${o.won}–${o.lost}`, `won–lost (model expected ${o.expected.toFixed(1)} wins)`],
+    [`${o.beatClose} of ${o.bets}`, `beat FanDuel's closing price (avg ${o.clv > 0 ? "+" : ""}${(o.clv * 100).toFixed(1)} pts)`],
+  ].map(([b, t]) => `<div class="panel stat"><b class="${typeof b === "string" && b.startsWith("−") ? "lostc" : ""}">${b}</b><span>${t}</span></div>`).join("") :
+    `<p class="note">No graded plays yet. Plays are logged from today's prices and graded after their games, so the first results show after this week's games.</p>`;
+  const rows = T.plays.slice().reverse();
+  $("trackTable").innerHTML = `<tr><th>Play</th><th>Wk</th><th>Chance</th><th>Bet at</th><th>Close</th><th>Result</th><th>$100</th></tr>` + (rows.map((p) =>
+    `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)} ${esc(p.team)} vs ${esc(p.opp)}</span></td><td>${p.week}</td><td>${pct(p.prob)}</td><td>${fmtOdds(p.price)}</td><td>${p.close != null ? fmtOdds(p.close) : "–"}</td>
+     <td class="${p.result === "won" ? "won" : p.result === "lost" ? "lostc" : "pending"}">${p.result ? p.result[0].toUpperCase() + p.result.slice(1) : "Pending"}</td><td class="${(p.profit || 0) > 0 ? "won" : (p.profit || 0) < 0 ? "lostc" : ""}">${p.profit != null ? money(p.profit) : "–"}</td></tr>`).join("") || `<tr><td colspan="7" class="note">No plays logged yet.</td></tr>`);
+}
+// ---------- My bets (saved in this browser) ----------
+const loadBets = () => store.get("bets", []);
+const saveBets = (b) => store.set("bets", b);
+const decOf = (o) => (o > 0 ? 1 + o / 100 : 1 + 100 / -o);
+function legStatus(l) {
+  // won / lost / void (didn't play) / pending, from this season's results
+  const rows = byWeek[l.w] || []; const g = gamesById[l.g];
+  const r = rows.find((x) => x.id === l.id && x.g === l.g);
+  if (!g || g.awayScore == null) return "pending";
+  if (!r || r.td == null) return "void";
+  return r.td > 0 ? "won" : "lost";
+}
+function gradeBet(b) {
+  const st = b.legs.map(legStatus);
+  if (st.includes("lost")) return { status: "lost", profit: -b.stake };
+  if (st.includes("pending")) return { status: "pending", profit: 0 };
+  const live = b.legs.filter((_, i) => st[i] === "won");
+  if (!live.length) return { status: "void", profit: 0 };
+  // void legs come out of a parlay: divide out their price when it was logged with the leg
+  let dec = decOf(b.odds);
+  b.legs.forEach((l, i) => { if (st[i] === "void" && l.price != null && b.legs.length > 1) dec /= decOf(l.price); });
+  return { status: "won", profit: Math.round(b.stake * (dec - 1) * 100) / 100 };
+}
+function addBet(legs, odds, stake) {
+  const b = loadBets();
+  b.push({ id: Date.now().toString(36), at: new Date().toISOString(), season: D.season, week: state.week, odds, stake, legs });
+  saveBets(b); renderBets();
+}
+function renderBets() {
+  const bets = loadBets().map((b) => ({ ...b, ...gradeBet(b) }));
+  const done = bets.filter((b) => b.status === "won" || b.status === "lost");
+  const staked = done.reduce((a, b) => a + b.stake, 0), prof = done.reduce((a, b) => a + b.profit, 0);
+  $("betStats").innerHTML = bets.length ? [
+    [money(prof), `profit on ${done.length} settled bet${done.length === 1 ? "" : "s"} ($${staked.toLocaleString()} staked${staked ? `, ROI ${(prof / staked * 100).toFixed(1)}%` : ""})`],
+    [`${done.filter((b) => b.status === "won").length}–${done.filter((b) => b.status === "lost").length}`, "won–lost"],
+    [bets.filter((b) => b.status === "pending").length, "pending"],
+  ].map(([v, t]) => `<div class="panel stat"><b class="${typeof v === "string" && v.startsWith("−") ? "lostc" : ""}">${v}</b><span>${t}</span></div>`).join("") : `<p class="note">No bets logged yet. Open a player's report or build a slip and tap Log.</p>`;
+  $("betTable").innerHTML = `<tr><th>Bet</th><th>Wk</th><th>Odds</th><th>Stake</th><th>Result</th><th>Profit</th><th></th></tr>` + bets.slice().reverse().map((b) =>
+    `<tr><td>${b.legs.map((l) => esc(l.name)).join(" + ")}${b.legs.length > 1 ? ` <span class="sub">${b.legs.length}-leg parlay</span>` : ""}</td><td>${b.week}</td><td>${fmtOdds(b.odds)}</td><td>$${b.stake}</td>
+     <td class="${b.status === "won" ? "won" : b.status === "lost" ? "lostc" : "pending"}">${b.status[0].toUpperCase() + b.status.slice(1)}</td><td>${b.status === "won" || b.status === "lost" ? money(b.profit) : "–"}</td>
+     <td><button class="chip" data-delbet="${esc(b.id)}" aria-label="Delete bet" style="min-height:28px;padding:2px 10px">×</button></td></tr>`).join("");
+  $("betBackup").value = JSON.stringify(loadBets());
+}
 function closeReport() { $("drawer").hidden = true; document.body.style.overflow = ""; }
 // ---------- wiring ----------
-function renderAll() { renderBoard(); renderSlip(); renderGames(); renderResults(); }
+function renderAll() { renderBoard(); renderSlip(); renderGames(); renderResults(); renderTrack(); renderBets(); }
 function show(view) {
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.view === view));
-  ["board", "games", "last", "report"].forEach((v) => { $("view-" + v).hidden = v !== view; });
+  ["board", "games", "last", "bets", "report"].forEach((v) => { $("view-" + v).hidden = v !== view; });
   if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
 }
 function boot() {
@@ -503,14 +570,39 @@ function boot() {
     if (e.target.closest("[data-close]")) closeReport();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("drawer").hidden) closeReport(); });
+  // logging bets
+  document.addEventListener("click", (e) => {
+    const single = e.target.closest("[data-logsingle]");
+    if (single) {
+      const r = rowFor(single.dataset.logsingle), o = parseOdds($("betOdds").value), st = parseFloat($("betStake").value);
+      if (!r || o == null || !(st > 0)) { $("betDone").textContent = "Enter the odds and a stake."; return; }
+      addBet([{ id: r.id, g: r.g, w: state.week, name: name(r.id), price: o }], o, st);
+      $("betDone").textContent = "Logged. See My bets.";
+      return;
+    }
+    if (e.target.id === "logSlip") {
+      const legs = state.slip.map(rowFor).filter(Boolean), st = parseFloat($("slipStake").value);
+      if (!legs.length || state.slipBook == null || !(st > 0)) { $("slipMsg").textContent = "Enter the FanDuel price and a stake."; return; }
+      addBet(legs.map((r) => ({ id: r.id, g: r.g, w: state.week, name: name(r.id), price: priceOf(r) })), Math.round(state.slipBook), st);
+      $("slipMsg").textContent = "Logged. See My bets.";
+      return;
+    }
+    const del = e.target.closest("[data-delbet]");
+    if (del) { saveBets(loadBets().filter((b) => b.id !== del.dataset.delbet)); renderBets(); return; }
+    if (e.target.id === "betCopy") { $("betBackup").select(); navigator.clipboard?.writeText($("betBackup").value).then(() => ($("betMsg").textContent = "Copied."), () => ($("betMsg").textContent = "Select the text and copy it.")); }
+    if (e.target.id === "betRestore") {
+      try { const b = JSON.parse($("betBackup").value); if (!Array.isArray(b)) throw 0; const have = new Set(loadBets().map((x) => x.id)); saveBets([...loadBets(), ...b.filter((x) => !have.has(x.id))]); renderBets(); $("betMsg").textContent = "Restored."; }
+      catch (err) { $("betMsg").textContent = "That text isn't a backup."; }
+    }
+  });
   $("slip").addEventListener("click", (e) => {
     const r = e.target.closest("[data-remove]"); if (r) toggle(r.dataset.remove);
     if (e.target.id === "clearSlip") { state.slip = []; state.slipOdds = ""; saveSlip(); renderBoard(); renderSlip(); }
   });
   $("slip").addEventListener("change", (e) => { if (e.target.id === "slipOdds") { const o = parseOdds(e.target.value); state.slipOdds = o == null ? "" : fmtOdds(o); renderSlip(); } });
   const start = location.hash.slice(1);
-  show(["board", "games", "last", "report"].includes(start) ? start : "board");
-  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["board", "games", "last", "report"].includes(v)) show(v); });
+  show(["board", "games", "last", "bets", "report"].includes(start) ? start : "board");
+  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["board", "games", "last", "bets", "report"].includes(v)) show(v); });
 }
 boot();
 }
