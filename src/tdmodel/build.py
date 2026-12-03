@@ -1,6 +1,7 @@
+import os
 import numpy as np
 import pandas as pd
-from src.tdmodel.download import DATA, RAW, ZONE_NAMES, loadSeasons, loadGames, currentSeason
+from src.tdmodel.download import DATA, RAW, SEASONS, ZONE_NAMES, loadSeasons, loadGames, currentSeason
 # builds one row per player per game with pregame features only, plus one row per player for every game left this season
 # every usage feature is recency weighted over the player's previous games (carried across seasons), so a row never sees its own game
 POSITIONS = {"QB": "QB", "RB": "RB", "FB": "RB", "HB": "RB", "WR": "WR", "TE": "TE"}
@@ -139,6 +140,42 @@ def defenseState(df, games):
     value = [c for c in allowed.columns if c.split("_")[0] in ("tds", "xTD")]
     out = recency(allowed, value, DEF_HALFLIFE)
     return out.rename(columns={c: "def_" + c for c in value})
+def vacated(df, games):
+    # usage left behind by teammates who are not playing: for each team-game, players who appeared in the team's
+    # previous three games but have no row in this one (injured, inactive, released). Their average share of the
+    # team's expected touchdowns is "vacated", by position, and goes to whoever is left.
+    df = df[["game_id", "team", "playerId", "pos", "xShare", "goalShare", "upcoming", "season", "week"]]
+    outSet = set()
+    for f in sorted(os.listdir(SEASONS)):
+        if f.startswith("status_"):
+            st = pd.read_csv(SEASONS + f)
+            outSet |= set(zip([int(f[7:11])] * len(st), st["week"], st["gsis_id"]))
+            lastStatusWeek = {**locals().get("lastStatusWeek", {}), int(f[7:11]): int(st["week"].max())}
+    sched = games[["game_id", "team", "date", "season"]].sort_values(["team", "date"])
+    sched["n"] = sched.groupby(["team", "season"]).cumcount()
+    rows = df.merge(sched[["game_id", "team", "n"]], on=["game_id", "team"])
+    played = rows[~rows["upcoming"]]
+    out = []
+    for (team, season), g in rows.groupby(["team", "season"]):
+        hist = played[(played["team"] == team) & (played["season"] == season)]
+        for n, game in g.groupby("n"):
+            prev = hist[hist["n"].between(n - 3, n - 1)] if not game["upcoming"].any() else hist[hist["n"] >= hist["n"].max() - 2]
+            if prev.empty:
+                continue
+            per = prev.groupby(["playerId", "pos"])[["xShare", "goalShare"]].sum() / prev["n"].nunique()
+            # only teammates who were actually unavailable that week count, the same rule the live board uses
+            wk = int(game["week"].iloc[0])
+            if game["upcoming"].any():
+                # future weeks have no report yet, so use the latest one (someone on IR now is still out later)
+                wk = min(wk, lastStatusWeek.get(season, wk))
+            ids = per.index.get_level_values(0)
+            out_ = [(season, wk, pid) in outSet for pid in ids]
+            gone = per[(~ids.isin(game["playerId"])) & np.array(out_, dtype=bool)]
+            byPos = gone.groupby(level=1)[["xShare", "goalShare"]].sum()
+            out.append({"game_id": game["game_id"].iloc[0], "team": team, "vacAll": gone["xShare"].sum(),
+                        **{f"vac_{p}": byPos["xShare"].get(p, 0.0) for p in ("QB", "RB", "WR", "TE")},
+                        **{f"vacGoal_{p}": byPos["goalShare"].get(p, 0.0) for p in ("QB", "RB", "WR", "TE")}})
+    return pd.DataFrame(out)
 def upcomingPlayers(df, games):
     # who gets a row for each game left this season: on the latest weekly roster, active, a skill position,
     # with a carry, target or dropback in one of his team's last four games, and not ruled out for next week
@@ -149,8 +186,10 @@ def upcomingPlayers(df, games):
     week = int(upcoming["week"].min())
     recent = df[df["season"] == season]
     lastGames = games[games["played"] & (games["season"] == season)].sort_values("date").groupby("team").tail(4)
-    recent = recent.merge(lastGames[["game_id", "team"]], on=["game_id", "team"])
-    pool = recent.groupby("playerId").agg(name=("name", "last"), team=("team", "last"), pos=("pos", "last")).reset_index()
+    inLast4 = set(recent.merge(lastGames[["game_id", "team"]], on=["game_id", "team"])["playerId"])
+    pool = recent.sort_values("date").groupby("playerId").agg(name=("name", "last"), team=("team", "last"), pos=("pos", "last")).reset_index()
+    # players who missed the last four games only count if the roster says they're active again
+    pool["returning"] = ~pool["playerId"].isin(inLast4)
     status = {}
     try:
         rosters = pd.read_csv(RAW + "weekly_rosters.csv")
@@ -158,10 +197,11 @@ def upcomingPlayers(df, games):
         r = rosters.set_index("gsis_id")
         r = r[~r.index.duplicated(keep="last")]
         pool["team"] = pool["playerId"].map(r["team"]).fillna(pool["team"])
-        pool = pool[pool["playerId"].map(r["status"]).fillna("ACT") == "ACT"]
+        status_ = pool["playerId"].map(r["status"])
+        pool = pool[(status_ == "ACT") | (status_.isna() & ~pool["returning"])]
         pool["fullName"] = pool["playerId"].map(r["full_name"])
     except (pd.errors.EmptyDataError, KeyError):
-        pass
+        pool = pool[~pool["returning"]]
     try:
         injuries = pd.read_csv(RAW + "injuries.csv")
         injuries = injuries[injuries["week"] == week]
@@ -185,7 +225,7 @@ def buildFeatures():
     if len(nextRows):
         nextRows = nextRows.assign(upcoming=True)
         df = pd.concat([df, nextRows[["game_id", "team", "opp", "playerId", "name", "pos", "season", "week", "date", "home", "implied", "oppImplied",
-                                      "spread", "total_line", "roof", "game_type", "temp", "wind", "lineEstimated", "upcoming", "injury", "fullName"]]], ignore_index=True)
+                                      "spread", "total_line", "roof", "game_type", "temp", "wind", "lineEstimated", "upcoming", "injury", "fullName", "returning"]]], ignore_index=True)
     df = df.sort_values(["playerId", "date"]).reset_index(drop=True)
     # each upcoming game reads the player's state after his last played game, so future weeks share the same usage averages
     df["anchor"] = (~df["upcoming"]).astype(int).groupby(df["playerId"]).cumsum()
@@ -220,6 +260,14 @@ def buildFeatures():
         df.loc[mask, "oppTDsAllowed"] = df.loc[mask, f"def_tds_{p}"]
         df.loc[mask, "oppXTDAllowed"] = df.loc[mask, f"def_xTD_{p}"]
     df = df.drop(columns=[c for c in df.columns if c.startswith("def_")])
+    vac = vacated(df, games)
+    df = df.merge(vac, on=["game_id", "team"], how="left")
+    for p in ("QB", "RB", "WR", "TE"):
+        mask = df["pos"] == p
+        df.loc[mask, "vacPos"] = df.loc[mask, f"vac_{p}"]
+        df.loc[mask, "vacGoalPos"] = df.loc[mask, f"vacGoal_{p}"]
+    # who left: names of the biggest absent teammates are worked out at export time
+    df = df.drop(columns=[c for c in df.columns if c.startswith("vac_") or c.startswith("vacGoal_")])
     off, de = teamState(games)
     df = df.merge(off, on=["game_id", "team"], how="left").merge(de, on=["game_id", "opp"], how="left")
     df["anyTD"] = (df["tds"] > 0).astype(float).where(~df["upcoming"])

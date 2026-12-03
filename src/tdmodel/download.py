@@ -108,8 +108,26 @@ def downloadSeason(season):
     player.round(2).to_csv(f"{SEASONS}player_games_{season}.csv", index=False)
     team.round(3).to_csv(f"{SEASONS}team_games_{season}.csv", index=False)
     downloadSnaps(season)
+    downloadStatus(season)
     league.assign(season=season).to_csv(f"{SEASONS}zone_rates_{season}.csv", index=False)
     print(f"Play-by-play {season}: {player['game_id'].nunique()} games, {len(player)} player games")
+def downloadStatus(season):
+    # who was unavailable each week: ruled Out on the injury report, or not on the active roster (IR, practice squad, cut)
+    rows = []
+    try:
+        r = pd.read_parquet(io.BytesIO(fetch(f"{RELEASE}weekly_rosters/roster_weekly_{season}.parquet")), columns=["week", "gsis_id", "status"])
+        r = r[r["status"] != "ACT"].dropna(subset=["gsis_id"])
+        rows.append(r.rename(columns={"status": "why"}))
+    except RuntimeError:
+        pass
+    try:
+        i = pd.read_parquet(io.BytesIO(fetch(f"{RELEASE}injuries/injuries_{season}.parquet")), columns=["week", "gsis_id", "report_status"])
+        i = i[i["report_status"] == "Out"].dropna(subset=["gsis_id"])
+        rows.append(i.rename(columns={"report_status": "why"}))
+    except RuntimeError:
+        pass
+    if rows:
+        pd.concat(rows).drop_duplicates(["week", "gsis_id"]).to_csv(f"{SEASONS}status_{season}.csv", index=False)
 def downloadSnaps(season):
     # offensive snap share per player per game (Pro Football Reference ids, matched to nflverse ids through the players file)
     try:
@@ -147,6 +165,8 @@ def downloadAll(refreshAll=False):
     for year in range(FIRST_PBP_SEASON, latest + 1):
         if refreshAll or year >= latest or not os.path.exists(f"{SEASONS}team_games_{year}.csv"):
             downloadSeason(year)
+        elif not os.path.exists(f"{SEASONS}status_{year}.csv"):
+            downloadStatus(year)
 def loadSeasons(kind):
     files = sorted(f for f in os.listdir(SEASONS) if f.startswith(kind + "_"))
     return pd.concat([pd.read_csv(SEASONS + f) for f in files], ignore_index=True)

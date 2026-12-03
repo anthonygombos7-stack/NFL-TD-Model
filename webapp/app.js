@@ -82,7 +82,7 @@ function renderBoard() {
     const p = P[r.id] || {}, inSlip = state.slip.includes(r.id);
     return `<div class="row" data-open="${esc(r.id)}">
       <span class="rank">${played ? `<span class="grade-chip">${gradeOf(r.p)[1]}</span>` : `<button class="add" aria-pressed="${inSlip}" aria-label="Add ${esc(p.name)} to slip" data-add="${esc(r.id)}">${inSlip ? "✓" : "+"}</button>`}</span>
-      <span class="who"><b>${esc(p.name)}${injury(r)}</b><small><span class="pos">${esc(p.pos)}</span>${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms</small></span>
+      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}</b><small><span class="pos">${esc(p.pos)}</span>${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms</small></span>
       <span class="barcell">${bar(r.p)}</span>
       <span class="num fair">${fair(r.p)}</span>
       ${played ? `<span></span><span class="res">${result(r)}</span>` :
@@ -98,7 +98,17 @@ function renderSlip() {
     $("slip").innerHTML = `<h3>My slip</h3><p class="note" style="margin-top:0">Tap + next to players to build an anytime TD parlay. The model's combined chance and fair price show here.</p>`;
     return;
   }
-  const combined = legs.reduce((a, r) => a * r.p, 1);
+  // same-game legs: adjust by how often those two kinds of players actually score together (from the backtest)
+  const PC = D.report.pairCorrelation || {};
+  let corr = 1;
+  for (let i = 0; i < legs.length; i++) for (let j = i + 1; j < legs.length; j++) {
+    const a = legs[i], b = legs[j];
+    if (a.g !== b.g) continue;
+    const table = PC[a.t === b.t ? "same" : "opp"] || {};
+    const pair = [P[a.id]?.pos, P[b.id]?.pos].sort().join("-");
+    corr *= table[pair] ?? table.all ?? 1;
+  }
+  const combined = Math.min(legs.reduce((a, r) => a * r.p, 1) * corr, Math.min(...legs.map((r) => r.p)));
   const prices = legs.map((r) => parseOdds(state.odds[r.id]));
   const allPriced = prices.every((o) => o != null);
   const book = parseOdds(state.slipOdds) ?? (allPriced ? (prices.reduce((a, o) => a * decimal(o), 1) - 1) * 100 : null);
@@ -116,7 +126,7 @@ function renderSlip() {
     <div class="kv"><span>Fair parlay price</span><b>${fair(combined)}</b></div>
     <label class="kv" for="slipOdds"><span>FanDuel parlay price</span><input id="slipOdds" type="text" placeholder="${allPriced ? "auto" : "+650"}" value="${esc(state.slipOdds)}" style="width:96px;text-align:right"></label>
     ${verdict}
-    <p class="note">Legs are treated as independent.${sameGame ? " Same-game legs are correlated: two players from one offense scoring together is a bit more likely than this, and FanDuel prices that in." : ""}</p>
+    <p class="note">${sameGame ? `Same-game legs adjusted ${corr < 1 ? "down" : "up"} ${Math.abs((corr - 1) * 100).toFixed(0)}% from the backtest: teammates cannibalise each other's touchdowns (two RBs on one team hit together about 12% less often than their odds multiplied), while players on opposite sides of a game hit together about 10% more (shootouts).` : "Different games are treated as independent."}</p>
     <button class="chip" id="clearSlip" style="margin-top:8px">Clear slip</button>`;
 }
 function renderGames() {
@@ -168,6 +178,12 @@ function renderReport() {
     Object.entries(base).map(([k, v]) => `<tr><td>${esc(k)}</td><td>–</td><td>${v.toFixed(4)}</td></tr>`).join("");
 }
 // ---------- player report ----------
+// teammates at the same position who are out this week and had a real role (0.15+ expected TDs a game lately)
+function outTeammates(r) {
+  const ids = (D.missing || {})[r.g + "|" + r.t] || [];
+  const pos = P[r.id]?.pos;
+  return ids.filter((id) => P[id] && P[id].pos === pos).filter((id) => { const l = P[id].log.slice(-3); return l.length && l.reduce((a, x) => a + x[8], 0) / l.length >= 0.15; }).map((id) => P[id].name);
+}
 const pctile = (list, v) => list.length ? list.filter((x) => x < v).length / list.length : 0.5;
 const share = (v) => v == null ? "–" : pct(v);
 function percentileRank(r, key, peers) { return pctile(peers.map((x) => x[key] ?? 0), r[key] ?? 0); }
@@ -192,10 +208,13 @@ function reasons(r, peers, week) {
   if (r.imp != null) say("vegas", `${g.estimated ? "Projected" : "Vegas expects"} ${team(r.t)} to score ${r.imp.toFixed(1)} points, ${ord(impRank)} most of the ${teamImps.length} teams this week.${g.estimated ? " No line yet, so this is estimated." : ""}`);
   if (r.oppTD != null) say("defense", `${team(r.o)} allow ${num(r.oppTD, 2)} touchdowns a game to ${pos}s (${ord(oppRank)} most of ${oppAllowed.length} opponents this week) and turn away ${share(1 - (r.oppRz ?? 0.55))} of red-zone trips.`);
   if (r.teamRz != null) say("offense", `${team(r.t)} reach the red zone ${num(r.teamTrips, 1)} times a game and score touchdowns on ${share(r.teamRz)} of those trips.`);
-  say("conditions", `${r.h ? "Home" : "Road"} game${g.roof && ["dome", "closed"].includes(g.roof) ? " indoors" : ""}.`);
-  say("role", `${pos} with ${r.sg | 0} games played this season. The model adjusts for how often ${pos}s score.`);
+  const gone = outTeammates(r);
+  if (r.vac > 0.02 || gone.length) say("teammates", gone.length ? `${gone.join(", ")} ${gone.length > 1 ? "are" : "is"} out. That frees up ${share(r.vac || 0)} of the ${team(r.t)}' ${pos} scoring chances, and historically the players left behind absorb most of it.` : `Teammates are out, freeing up ${share(r.vac)} of the ${pos} scoring chances.`);
+  if (Math.abs(d.conditions || 0) > 0.05) say("conditions", `${r.h ? "Home" : "Road"} game${g.roof && ["dome", "closed"].includes(g.roof) ? " indoors" : ""}.`);
+  if (Math.abs(d.role || 0) > 0.15) say("role", `${pos}s ${d.role > 0 ? "score more often" : "score less often"} than the average player with the same usage.`);
   items.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-  const out = items.filter((it, i) => i < 5 || it.key === "usage").map((it) => ({ ...it, cls: Math.abs(it.v) < 0.04 ? "flat" : it.v > 0 ? "up" : "down" }));
+  const out = items.filter((it, i) => i < 5 || it.key === "usage" || it.key === "teammates").map((it) => ({ ...it, cls: Math.abs(it.v) < 0.04 ? "flat" : it.v > 0 ? "up" : "down" }));
+  if (r.ret) out.unshift({ cls: "flat", text: `Returning: he hasn't played in his team's last few games, so his numbers are from before he left. Check his status and role before betting.` });
   if (r.inj) out.unshift({ cls: "down", text: `Listed ${r.inj} on the injury report. The chance assumes he plays; if he's limited, his share drops.` });
   return out;
 }
@@ -258,7 +277,7 @@ function openReport(id) {
       <p class="note">▲ pushes his chance up, ▼ pulls it down, compared with an average player-game. Ordered by how much each one moves the model. Grade scale: A+ 55%+, A 45%+, B+ 38%+, B 30%+, C+ 24%+, C 18%+, D 12%+, F under 12%.</p></div>
     <h3>Opportunity (recent games, weighted)</h3>
     <div class="panel mgrid">${usage}</div>
-    ${adv ? `<h3>Advanced stats (${D.season} season)</h3><div class="panel mgrid">${adv}</div>` : ""}
+    ${adv ? `<h3>Advanced stats (${D.season} season, context only)</h3><p class="note" style="margin-top:0">Efficiency numbers barely predict touchdowns beyond opportunity, so the model doesn't use them. They're here to explain how he's playing.</p><div class="panel mgrid">${adv}</div>` : ""}
     <h3>Game log</h3>${logTable}
     <p class="note">RZ: carries and targets inside the 20. In 5: inside the 5. EZ tgt: passes thrown into the end zone. xTD: touchdowns an average player scores from those touches.</p>`;
   $("drawer").hidden = false;

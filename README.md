@@ -11,19 +11,20 @@ Each player's chance of scoring is predicted from pregame information only:
 - end-zone targets (passes thrown at or past the goal line), goal-line share and offensive snap share
 - his team's red-zone trips per game and red-zone touchdown rate, pace and pass rate
 - how many touchdowns the opponent allows to his position, its red-zone touchdown rate allowed and EPA allowed per run and per pass
-- home field, dome, wind and cold, position and experience
+- **teammates who are out**: usage left by teammates ruled Out or off the active roster is credited to whoever is left at the position (learned from every week's injury report and roster since 2012)
+- home field, dome, position and experience
 
 Touchdowns are anything the player scores himself (rushing, receiving, returns, fumble recoveries), which is how FanDuel settles anytime TD bets. Passing TDs don't count.
 
 Poisson, logistic and boosted-tree versions with different recency windows are all scored with a walk-forward backtest
 (each season from 2016 is predicted by a model trained only on earlier seasons), and the version with the lowest log loss is used.
-Current backtest: log loss 0.4778 against 0.511 for the best simple baseline, and the model is well calibrated from 5% to 50%.
+Current backtest: log loss 0.4773 against 0.511 for the best simple baseline, and the model is well calibrated from 5% to 50%.
 
 ## The site
 
 - **Week picker**: every week of the season. Played weeks show what the model said that morning (fit only on earlier games) and who scored; the next week is live; later weeks are an early look with estimated team totals until Vegas posts lines.
 - **Player report** (click any player): a letter grade from his chance to score, the reasons ranked by how much each moves the model, opportunity metrics with percentiles against his position, Next Gen Stats and PFR advanced stats, and his game log with xTD.
-- **This week**: every player's chance, the fair American price, a box for the FanDuel price and the edge (model chance minus FanDuel's implied chance). Tap + to build a slip; it shows the combined chance, fair parlay price and expected return.
+- **This week**: every player's chance, the fair American price, a box for the FanDuel price and the edge (model chance minus FanDuel's implied chance). Tap + to build a slip; it shows the combined chance, fair parlay price and expected return. Same-game legs are adjusted by how often those positions actually score together in the backtest (teammates cannibalise, opponents in a shootout rise together).
 - **By game**: each team's likeliest scorers with Vegas implied points.
 - **Results**: what the model said before kickoff and who scored, plus every week this season.
 - **Model report**: calibration, versions tested and baselines.

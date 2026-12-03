@@ -88,17 +88,35 @@ def exportSite():
                          "awayScore": g["away_score"], "homeScore": g["home_score"], "roof": text(g["roof"])})
     driverCols = [c for c in pred.columns if c.startswith("drv_")]
     rows = []
-    for _, r in pred.sort_values(["week", "prob"], ascending=[True, False]).iterrows():
+    # deep backups under 4% are left out to keep the page light on phones (scorers in played weeks stay)
+    keep = (pred["prob"] >= 0.04) | (pred["tds"].fillna(0) > 0)
+    for _, r in pred[keep].sort_values(["week", "prob"], ascending=[True, False]).iterrows():
         row = {"w": int(r["week"]), "id": r["playerId"], "g": r["game_id"], "t": r["team"], "o": r["opp"], "h": int(r["home"]),
                "p": r["prob"], "x": r["expected"], "imp": r["implied"], "inj": text(r.get("injury")),
                "td": None if pd.isna(r["tds"]) or r["upcoming"] == True else r["tds"],
                "stds": r["seasonTDs"], "sg": r["seasonGames"],
-               "oppTD": r["oppTDsAllowed"], "oppRz": r["oppRzRate"], "oppRush": r["oppRushEPA"], "oppPass": r["oppPassEPA"],
+               "oppTD": r["oppTDsAllowed"], "oppRz": r["oppRzRate"], "vac": r["vacPos"], "ret": bool(r.get("returning") == True),
                "teamRz": r["teamRzRate"], "teamTrips": r["teamRzTrips"],
                "d": {c[4:]: r[c] for c in driverCols}}
         for k, c in METRICS.items():
             row[k] = r[f"{c}{h}"]
         rows.append(row)
+    # for each upcoming game: teammates ruled out or off the active roster who had a real role in the last three games
+    missing = {}
+    try:
+        status = pd.read_csv(f"data/seasons/status_{season}.csv")
+        lastWeekOut = int(status["week"].max())
+        played = pred[pred["upcoming"] != True]
+        for (gid, t), g in pred[pred["upcoming"] == True].groupby(["game_id", "team"]):
+            wk = min(int(g["week"].iloc[0]), lastWeekOut)
+            outIds = set(status.loc[status["week"] == wk, "gsis_id"])
+            recent = played[(played["team"] == t)]
+            recent = recent[recent["week"] >= recent["week"].max() - 2]
+            gone = recent[~recent["playerId"].isin(g["playerId"]) & recent["playerId"].isin(outIds)]
+            if len(gone):
+                missing[f"{gid}|{t}"] = sorted(set(gone["playerId"]))
+    except FileNotFoundError:
+        pass
     # player directory: names, positions and this season's game log
     feats = pd.read_csv(DATA + "features.csv", low_memory=False)
     feats = feats[(feats["season"] == season) & (feats["upcoming"] == False)].sort_values("week")
@@ -121,7 +139,7 @@ def exportSite():
                          "predicted": g["prob"].sum(), "scorers": int((g["tds"] > 0).sum())})
         weeks.append(item)
     data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
-            "teamNames": TEAM_NAMES, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
+            "teamNames": TEAM_NAMES, "missing": missing, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
     with open(OUTPUT, "w") as f:
         f.write("window.TD_DATA = " + json.dumps(clean(data), separators=(",", ":")) + ";\n")
     print(f"Exported {len(rows)} predictions, {len(players)} players, weeks {weeks[0]['week']}-{weeks[-1]['week']}")

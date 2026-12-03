@@ -108,6 +108,7 @@ th:first-child, td:first-child { text-align: left; }
 .legend s { display: inline-block; width: 4px; height: 12px; background: var(--zone); margin-right: 6px; vertical-align: -1px; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .prose p { margin: 0 0 10px; max-width: 68ch; color: var(--ink-2); }
+.boost { font: 700 12px var(--body); color: var(--good); margin-left: 6px; white-space: nowrap; }
 .grade-chip { font: 800 16px var(--display); color: var(--ink-2); }
 .weekpick { margin-left: auto; font: 600 15px var(--body); color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
 .weekpick select { font-weight: 600; }
@@ -145,7 +146,8 @@ th:first-child, td:first-child { text-align: left; }
 .sheet h3 { margin: 18px 0 6px; }
 .sheet table { font-size: 14px; }
 .sheet th, .sheet td { padding: 6px 7px; }
-@media (max-width: 600px) { .grade { font-size: 52px; width: 70px; } .grade-chip { font: 800 16px var(--display); color: var(--ink-2); }
+@media (max-width: 600px) { .grade { font-size: 52px; width: 70px; } .boost { font: 700 12px var(--body); color: var(--good); margin-left: 6px; white-space: nowrap; }
+.grade-chip { font: 800 16px var(--display); color: var(--ink-2); }
 .weekpick { margin-left: 0; } }
 footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
 @media (max-width: 900px) { .layout, .two { grid-template-columns: minmax(0, 1fr); } .slip { position: static; } }
@@ -222,8 +224,8 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
       <div class="prose">
         <h3>How it works</h3>
         <p>Every carry and target since 2012 is valued by where it happened on the field. A carry from the 2 scores about half the time, one from midfield almost never. Adding those up gives each player's expected touchdowns (xTD) per game, recency weighted over his recent games.</p>
-        <p>The model multiplies a player's share of his team's xTD by the touchdowns Vegas expects his team to score (from the spread and total). It then adjusts for red-zone and goal-line usage, his actual scoring, how many touchdowns the defense allows to his position, home field and dome games.</p>
-        <p>Several versions are scored in a walk-forward backtest, where each season from 2016 is predicted only from earlier seasons. The version with the lowest log loss is used. Players ruled Out on the injury report are removed. Teammates' chances don't go up when someone is out until his usage changes in the data.</p>
+        <p>The model multiplies a player's share of his team's xTD by the touchdowns Vegas expects his team to score (from the spread and total). It then adjusts for red-zone, goal-line and end-zone usage, snap share, teammates who are out (their usage goes to whoever is left), his actual scoring, his team's red-zone offense, how the defense handles the red zone and his position, home field and dome games.</p>
+        <p>Several versions are scored in a walk-forward backtest, where each season from 2016 is predicted only from earlier seasons. The version with the lowest log loss is used. Players ruled Out or on IR are removed, and their recent share of the team's scoring chances is credited to the teammates left at their position, a pattern learned from every injury since 2012.</p>
         <div class="panel scroll"><table id="versions"></table></div>
       </div>
     </div>

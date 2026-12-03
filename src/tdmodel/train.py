@@ -16,13 +16,14 @@ POSITIONS = ["QB", "RB", "WR", "TE"]
 ADVANCED = True
 DRIVER_GROUPS = {
     # usage features overlap heavily, so they are judged together as one reason
+    "teammates": ["vacPos", "vacGoal", "vacAll", "shareBoost"],
     "usage": ["shareOfTeam", "logXTD", "xRush", "xRec", "redShare", "goalCarries", "goalTargets", "goalShare", "endZone", "endZoneShare",
               "carries", "targets", "targetShare", "airYards", "snapPct"],
     "recentTDs": ["tds"],
     "vegas": ["implied", "spread"],
     "offense": ["teamRzTrips", "teamRzRate", "teamPlays", "teamPassRate"],
     "defense": ["oppTDs", "oppXTD", "oppRzRate", "oppRzTrips", "oppRushEPA", "oppPassEPA"],
-    "conditions": ["home", "dome", "wind", "cold"],
+    "conditions": ["home", "dome"],
     "role": ["isQB", "isRB", "isWR", "experience", "seasonGames", "dropbacks"],
 }
 VERSIONS = [{"kind": k, "halflife": h} for k in ("glm", "gbm", "logistic") for h in (4, 8, 16)]
@@ -65,8 +66,12 @@ def features(df, h):
         X["oppRzTrips"] = df["oppRzTrips"].fillna(3.2)
         X["oppRushEPA"] = df["oppRushEPA"].fillna(-0.08)
         X["oppPassEPA"] = df["oppPassEPA"].fillna(0.05)
-        X["wind"] = df["wind"].fillna(8).clip(0, 30)
-        X["cold"] = (40 - df["temp"].fillna(60)).clip(0, 40)
+        # teammates ruled out or off the active roster: their usage goes to whoever is left at the position
+        X["vacPos"] = df["vacPos"].fillna(0)
+        X["vacGoal"] = df["vacGoalPos"].fillna(0)
+        X["vacAll"] = df["vacAll"].fillna(0)
+        X["shareBoost"] = X["shareOfTeam"] * (1 + X["vacPos"] / (df[f"xShare{h}"].fillna(0) + 0.15))
+
     for p in POSITIONS[:-1]:
         X["is" + p] = (df["pos"] == p).astype(int)
     return X
@@ -132,6 +137,23 @@ def topPicks(log, n=10):
     # each week, the model's n most likely scorers: how often they actually scored compared with what the model said
     top = log.sort_values("prob", ascending=False).groupby(["season", "week"]).head(n)
     return {"n": n, "predicted": float(top["prob"].mean()), "actual": float(top["anyTD"].mean()), "picks": int(len(top))}
+def pairCorrelation(log, floor=0.2, minPairs=1500):
+    # how two players' touchdowns move together in the same game, for players over 20%: actual joint rate / model's product.
+    # Below 1 means they cannibalise each other (teammates), above 1 means they rise together (opponents in a shootout)
+    l = log[log["prob"] > floor][["game_id", "team", "playerId", "pos", "prob", "anyTD"]]
+    m = l.merge(l, on="game_id")
+    m = m[m["playerId_x"] < m["playerId_y"]]
+    m["same"] = m["team_x"] == m["team_y"]
+    m["pair"] = ["-".join(sorted(p)) for p in zip(m["pos_x"], m["pos_y"])]
+    ratio = lambda g: float((g["anyTD_x"] * g["anyTD_y"]).mean() / (g["prob_x"] * g["prob_y"]).mean())
+    out = {}
+    for same, g in m.groupby("same"):
+        key = "same" if same else "opp"
+        out[key] = {"all": ratio(g)}
+        for pair, gp in g.groupby("pair"):
+            if len(gp) >= minPairs:
+                out[key][pair] = ratio(gp)
+    return out
 def metrics(log):
     y, p = log["anyTD"].values, log["prob"].values
     return {"logLoss": logLoss(y, p), "brier": float(np.mean((p - y) ** 2)), "rows": int(len(log))}
@@ -160,6 +182,7 @@ def trainModel():
                       "Player's own recent TD rate": logLoss(base["anyTD"], base["ownRate"])},
         "calibration": calibration(bestLog["anyTD"].values, bestLog["prob"].values),
         "topPicks": topPicks(bestLog, 10),
+        "pairCorrelation": pairCorrelation(bestLog),
         "byPosition": {p: metrics(bestLog[bestLog["pos"] == p]) | {"actual": float(bestLog.loc[bestLog["pos"] == p, "anyTD"].mean())} for p in POSITIONS},
         "bySeason": {int(s): metrics(g) for s, g in bestLog.groupby("season")},
     }
