@@ -23,7 +23,21 @@ const byWeek = {};
 D.preds.forEach((r) => { (byWeek[r.w] = byWeek[r.w] || []).push(r); });
 const weekInfo = Object.fromEntries(D.weeks.map((w) => [w.week, w]));
 const lastPlayed = Math.max(0, ...D.weeks.filter((w) => w.status === "played").map((w) => w.week));
-const state = { week: D.nextWeek || lastPlayed, pos: "ALL", game: "", edgeOnly: false, odds: {}, slip: [], slipOdds: "" };
+const state = { week: D.nextWeek || lastPlayed, pos: "ALL", game: "", edgeOnly: false, mktOnly: false, top: !!(D.odds && D.odds.matched), odds: {}, slip: [], slipOdds: "" };
+// Top plays: bets you'd actually make. A real chance (20%+), a FanDuel price at least 2 points under the model's chance,
+// and no red flags: not on the injury report, not just back from an absence, and the other books don't sit far below the model
+// (a 10+ point gap usually means news the model hasn't seen). Ranked by edge.
+const TOP = { minChance: 0.2, minEdge: 0.02, maxModelOverMarket: 0.10 };
+function topFlag(r) {
+  const o = priceOf(r);
+  if (o == null) return "no FanDuel price";
+  if (r.p < TOP.minChance) return "under 20%";
+  if (r.inj) return "on the injury report";
+  if (r.ret) return "returning from absence";
+  if (r.mk && r.mk.mkt != null && r.p - r.mk.mkt > TOP.maxModelOverMarket) return "books far below the model";
+  if (r.p - implied(o) < TOP.minEdge) return "no edge";
+  return null;
+}
 const isPlayed = () => weekInfo[state.week]?.status === "played";
 function loadWeek() {
   state.odds = store.get(`odds-${D.season}-${state.week}`, {});
@@ -93,11 +107,14 @@ function renderBoard() {
   $("boardLede").textContent = played ? "What the model said before each game and who scored. Click a player for his full report." :
     "The model's chance each player scores a rushing, receiving or return touchdown. Click a player for his report and grade, type the FanDuel anytime TD price to see the edge, and tap + to build a slip.";
   $("filters").querySelector("#edgeOnly").hidden = played;
+  $("topPlays").hidden = played;
+  $("topPlays").setAttribute("aria-pressed", state.top && !played);
   $("mktOnly").hidden = played || !(D.odds && D.odds.books > 1);
   $("edgeOnly").textContent = D.odds && D.odds.matched ? "Best edges" : "Has FanDuel price";
   $("slip").hidden = played;
   document.querySelector("#view-board .layout").style.gridTemplateColumns = played ? "minmax(0,1fr)" : "";
   let list = (byWeek[state.week] || []).filter((r) => (state.pos === "ALL" || P[r.id]?.pos === state.pos) && (!state.game || r.g === state.game));
+  if (state.top && !played) list = list.filter((r) => !topFlag(r)).sort((a, b) => (b.p - implied(priceOf(b))) - (a.p - implied(priceOf(a))));
   if (state.mktOnly && !played) list = list.filter((r) => (fdVsMkt(r) ?? -1) >= 0.02).sort((a, b) => fdVsMkt(b) - fdVsMkt(a));
   if (state.edgeOnly && !played) list = list.filter((r) => priceOf(r) != null).sort((a, b) => (b.p - implied(priceOf(b))) - (a.p - implied(priceOf(a))));
   list = list.slice(0, 150);
@@ -113,10 +130,11 @@ function renderBoard() {
         `<span class="odds"><input type="text" placeholder="+150" aria-label="FanDuel odds for ${esc(p.name)}" data-odds="${esc(r.id)}" value="${esc(state.odds[r.id] || (r.fd != null ? fmtOdds(r.fd) : ""))}" class="${isLive(r) ? "live" : ""}" title="${isLive(r) ? "Live FanDuel price" : "Your price"}"></span>${edgeCell(r)}`}
     </div>`;
   }).join("");
-  $("board").innerHTML = head + (rows || `<div class="empty">${state.edgeOnly ? "Type a FanDuel price next to a player to see him here." : "No players match."}</div>`);
+  $("board").innerHTML = head + (rows || `<div class="empty">${state.top ? "No plays clear the bar right now: a 20%+ chance, at least 2 points of edge over FanDuel and no red flags. Check back after the next price refresh, or turn off Top plays to see everyone." : state.edgeOnly ? "Type a FanDuel price next to a player to see him here." : "No players match."}</div>`);
   const od = D.odds;
+  const topNote = state.top && !played ? `<p class="banner"><b>Top plays:</b> players with a 20%+ chance where the model beats FanDuel's price by 2+ points, biggest edge first. Left out: anyone on the injury report, just back from an absence, or priced far lower by the other books than by the model (usually news the model hasn't caught).</p>` : "";
   const oddsNote = !played && od && od.fetched ? `<p class="banner">FanDuel prices (green) pulled ${esc(new Date(od.fetched).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }))} for ${od.matched} players. Type over any price to use your own; clear it to go back to FanDuel's.</p>` : "";
-  $("boardBanner").innerHTML = banner() + oddsNote;
+  $("boardBanner").innerHTML = banner() + topNote + oddsNote;
 }
 function renderSlip() {
   const legs = state.slip.map(rowFor).filter(Boolean);
@@ -357,8 +375,13 @@ function boot() {
   $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
   $("filters").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.id === "edgeOnly") { state.edgeOnly = !state.edgeOnly; b.setAttribute("aria-pressed", state.edgeOnly); }
-    else if (b.id === "mktOnly") { state.mktOnly = !state.mktOnly; b.setAttribute("aria-pressed", state.mktOnly); }
+    // the three sorted views are one-at-a-time
+    const views = ["top", "edgeOnly", "mktOnly"];
+    if (views.includes(b.id === "topPlays" ? "top" : b.id)) {
+      const key = b.id === "topPlays" ? "top" : b.id, on = !state[key];
+      views.forEach((v) => { state[v] = false; const el = $(v === "top" ? "topPlays" : v); if (el) el.setAttribute("aria-pressed", "false"); });
+      state[key] = on; b.setAttribute("aria-pressed", on);
+    }
     else if (b.dataset.pos) { state.pos = b.dataset.pos; document.querySelectorAll("[data-pos]").forEach((c) => c.setAttribute("aria-pressed", c === b)); }
     renderBoard();
   });

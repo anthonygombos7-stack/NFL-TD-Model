@@ -25,6 +25,7 @@ Current backtest: log loss 0.4773 against 0.511 for the best simple baseline, an
 
 - **Week picker**: every week of the season. Played weeks show what the model said that morning (fit only on earlier games) and who scored; the next week is live; later weeks are an early look with estimated team totals until Vegas posts lines.
 - **Player report** (click any player): a letter grade from his chance to score, the reasons ranked by how much each moves the model, opportunity metrics with percentiles against his position, Next Gen Stats and PFR advanced stats, and his game log with xTD.
+- **Top plays** (opens by default once FanDuel prices are in): players with a 20%+ chance whose FanDuel price is at least 2 points under the model's chance, biggest edge first. Anyone on the injury report, just back from an absence, or priced 10+ points lower by the other books than by the model is left out.
 - **This week**: every player's chance, the fair American price, a box for the FanDuel price and the edge (model chance minus FanDuel's implied chance). Tap + to build a slip; it shows the combined chance, fair parlay price and expected return. Same-game legs are adjusted by how often those positions actually score together in the backtest (teammates cannibalise, opponents in a shootout rise together).
 - **By game**: each team's likeliest scorers with Vegas implied points.
 - **Results**: what the model said before kickoff and who scored, plus every week this season.
