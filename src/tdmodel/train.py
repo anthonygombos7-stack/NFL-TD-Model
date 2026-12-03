@@ -14,6 +14,7 @@ FIRST_TRAIN_SEASON = 2013
 FIRST_TEST_SEASON = 2016
 POSITIONS = ["QB", "RB", "WR", "TE"]
 ADVANCED = True
+WEATHER = True
 DRIVER_GROUPS = {
     # usage features overlap heavily, so they are judged together as one reason
     "teammates": ["vacPos", "vacGoal", "vacAll", "shareBoost"],
@@ -24,6 +25,7 @@ DRIVER_GROUPS = {
     "offense": ["teamRzTrips", "teamRzRate", "teamPlays", "teamPassRate"],
     "defense": ["oppTDs", "oppXTD", "oppRzRate", "oppRzTrips", "oppRushEPA", "oppPassEPA"],
     "conditions": ["home", "dome"],
+    "weather": ["rain", "snow", "wind", "cold", "rainRec", "windRec", "snowRec"],
     "role": ["isQB", "isRB", "isWR", "experience", "seasonGames", "dropbacks"],
 }
 VERSIONS = [{"kind": k, "halflife": h} for k in ("glm", "gbm", "logistic") for h in (4, 8, 16)]
@@ -71,6 +73,19 @@ def features(df, h):
         X["vacGoal"] = df["vacGoalPos"].fillna(0)
         X["vacAll"] = df["vacAll"].fillna(0)
         X["shareBoost"] = X["shareOfTeam"] * (1 + X["vacPos"] / (df[f"xShare{h}"].fillna(0) + 0.15))
+        if WEATHER:
+            # game-time weather, and how it tilts touchdowns between receivers and runners
+            rain = df["rain"].fillna(0).clip(0, 10)
+            snow = df["snow"].fillna(0).clip(0, 5)
+            wind = df["wind"].fillna(df["wind"].median()).clip(0, 35)
+            recShare = df[f"xRec{h}"].fillna(0) / (df[f"xRec{h}"].fillna(0) + df[f"xRush{h}"].fillna(0) + 0.02)
+            X["rain"] = rain
+            X["snow"] = snow
+            X["wind"] = wind
+            X["cold"] = (40 - df["temp"].fillna(60)).clip(0, 40)
+            X["rainRec"] = rain * recShare
+            X["windRec"] = wind * recShare
+            X["snowRec"] = snow * recShare
 
     for p in POSITIONS[:-1]:
         X["is" + p] = (df["pos"] == p).astype(int)

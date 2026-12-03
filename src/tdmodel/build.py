@@ -36,9 +36,13 @@ def gameTable():
     table = pd.concat(rows, ignore_index=True)
     table["played"] = table["pointsFor"].notna()
     table["date"] = pd.to_datetime(table["gameday"])
-    # indoors there is no weather
-    indoor = table["roof"].isin(["dome", "closed"])
-    table.loc[indoor, "wind"] = 0
+    # game-time weather (Open-Meteo, see weather.py); domes and retractable roofs count as calm, dry and 70 degrees
+    from src.tdmodel.weather import loadWeather, STADIUMS
+    w = loadWeather()[["game_id", "rain", "snow", "wind", "gust", "temp"]]
+    table = table.drop(columns=["temp", "wind"]).merge(w, on="game_id", how="left")
+    stadium = table["game_id"].map(games.set_index("game_id")["stadium_id"])
+    indoor = ~stadium.isin(STADIUMS) | table["roof"].isin(["dome", "closed", "open"])
+    table.loc[indoor, ["rain", "snow", "wind", "gust"]] = 0
     table.loc[indoor, "temp"] = 70
     return table
 def estimateLines(games):
@@ -216,16 +220,16 @@ def upcomingPlayers(df, games):
 def buildFeatures():
     games = gameTable()
     df = playerGames()
-    meta = games[["game_id", "team", "date", "home", "implied", "oppImplied", "spread", "total_line", "roof", "game_type", "temp", "wind"]]
+    meta = games[["game_id", "team", "date", "home", "implied", "oppImplied", "spread", "total_line", "roof", "game_type", "temp", "wind", "rain", "snow", "gust"]]
     df = df.merge(meta, on=["game_id", "team"], how="left")
     df["upcoming"] = False
     games = estimateLines(games)
-    meta = games[["game_id", "team", "date", "home", "implied", "oppImplied", "spread", "total_line", "roof", "game_type", "temp", "wind", "lineEstimated"]]
+    meta = games[["game_id", "team", "date", "home", "implied", "oppImplied", "spread", "total_line", "roof", "game_type", "temp", "wind", "rain", "snow", "gust", "lineEstimated"]]
     nextRows, week = upcomingPlayers(df, games)
     if len(nextRows):
         nextRows = nextRows.assign(upcoming=True)
         df = pd.concat([df, nextRows[["game_id", "team", "opp", "playerId", "name", "pos", "season", "week", "date", "home", "implied", "oppImplied",
-                                      "spread", "total_line", "roof", "game_type", "temp", "wind", "lineEstimated", "upcoming", "injury", "fullName", "returning"]]], ignore_index=True)
+                                      "spread", "total_line", "roof", "game_type", "temp", "wind", "rain", "snow", "gust", "lineEstimated", "upcoming", "injury", "fullName", "returning"]]], ignore_index=True)
     df = df.sort_values(["playerId", "date"]).reset_index(drop=True)
     # each upcoming game reads the player's state after his last played game, so future weeks share the same usage averages
     df["anchor"] = (~df["upcoming"]).astype(int).groupby(df["playerId"]).cumsum()
