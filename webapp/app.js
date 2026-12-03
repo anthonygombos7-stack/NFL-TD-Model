@@ -40,6 +40,7 @@ function topFlag(r) {
 }
 const isPlayed = () => weekInfo[state.week]?.status === "played";
 function loadWeek() {
+  Object.keys(simCache).forEach((k) => delete simCache[k]);
   state.odds = store.get(`odds-${D.season}-${state.week}`, {});
   const ids = new Set((byWeek[state.week] || []).map((r) => r.id));
   state.slip = store.get(`slip-${D.season}-${state.week}`, []).filter((id) => ids.has(id));
@@ -136,6 +137,82 @@ function renderBoard() {
   const oddsNote = !played && od && od.fetched ? `<p class="banner">FanDuel prices (green) pulled ${esc(new Date(od.fetched).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }))} for ${od.matched} players. Type over any price to use your own; clear it to go back to FanDuel's.</p>` : "";
   $("boardBanner").innerHTML = banner() + topNote + oddsNote;
 }
+// ---------- game simulator (5,000 games, settings fitted on 2016-25 in simulate.py) ----------
+// a shared game factor (shootouts lift both offenses), each team's touchdown count (tighter than Poisson: limited drives),
+// then each touchdown handed to a player by his model expected TDs after a per-game shake-up within his position group.
+// Each player's weight is nudged twice so his simulated anytime chance equals the model's.
+const SIMS = 5000;
+const simCache = {};
+const GROUP = { RB: 0, WR: 1, TE: 1, QB: 2 };
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function normal(r) { let u = 0; while (u === 0) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
+function simRun(teams, S, seed) {
+  const r = rng(seed), n = teams.reduce((a, t) => a + t.lam.length, 0);
+  const tds = new Uint8Array(SIMS * n), first = new Int16Array(SIMS).fill(-1), teamN = [new Uint8Array(SIMS), new Uint8Array(SIMS)];
+  for (let s = 0; s < SIMS; s++) {
+    const g = Math.exp(normal(r) * S.gameSD - S.gameSD * S.gameSD / 2);
+    let off = 0, firstPick = [-1, -1];
+    for (let ti = 0; ti < 2; ti++) {
+      const { lam, grp } = teams[ti], L = lam.reduce((a, b) => a + b, 0), mu = Math.max(L * g, 1e-6);
+      const phi = Math.min(Math.max(S.a + S.b * L, 0.2), 1), trials = Math.max(Math.ceil(mu / Math.max(1 - phi, 0.05)), 1), pr = Math.min(mu / trials, 1);
+      let N = 0; for (let k = 0; k < trials; k++) if (r() < pr) N++;
+      teamN[ti][s] = N;
+      if (N) {
+        const w = lam.map((l, i) => { const sd = grp[i] === 0 ? (S.rbSD ?? S.playerSD) : S.playerSD; return l * Math.exp(normal(r) * sd - sd * sd / 2); });
+        const groupTot = {}, groupW = {};
+        lam.forEach((l, i) => { groupTot[grp[i]] = (groupTot[grp[i]] || 0) + l; groupW[grp[i]] = (groupW[grp[i]] || 0) + w[i]; });
+        const ww = w.map((x, i) => x * groupTot[grp[i]] / Math.max(groupW[grp[i]], 1e-9)), tot = ww.reduce((a, b) => a + b, 0);
+        for (let k = 0; k < N; k++) {
+          let u = r() * tot, i = 0; while (i < ww.length - 1 && (u -= ww[i]) > 0) i++;
+          tds[s * n + off + i]++;
+          if (k === 0) firstPick[ti] = off + i;
+        }
+      }
+      off += lam.length;
+    }
+    const na = teamN[0][s], nb = teamN[1][s];
+    if (na + nb) first[s] = r() * (na + nb) < na ? firstPick[0] : firstPick[1];
+  }
+  return { tds, first, teamN, n };
+}
+function simGame(gid) {
+  if (simCache[gid]) return simCache[gid];
+  const S = D.sim; if (!S) return null;
+  const g = gamesById[gid]; const rows = (byWeek[state.week] || []).filter((r) => r.g === gid);
+  const teams = [g.away, g.home].map((t) => { const rs = rows.filter((r) => r.t === t); return { team: t, rows: rs, lam: rs.map((r) => r.x ?? -Math.log(1 - r.p)), grp: rs.map((r) => GROUP[P[r.id]?.pos] ?? 1) }; });
+  if (!teams[0].rows.length || !teams[1].rows.length) return null;
+  const target = teams.flatMap((t) => t.rows.map((r) => r.p));
+  let res;
+  for (let it = 0; it < 3; it++) {
+    res = simRun(teams, S, 12345);
+    if (it === 2) break;
+    let j = 0;
+    teams.forEach((t) => { t.lam = t.lam.map((l) => { let hit = 0; for (let s = 0; s < SIMS; s++) if (res.tds[s * res.n + j]) hit++; const sp = Math.min(Math.max(hit / SIMS, 1e-4), 0.999); const f = Math.log(1 - target[j]) / Math.log(1 - sp); j++; return l * Math.min(Math.max(f, 0.5), 2); }); });
+  }
+  const index = {}, out = { teams, res, index, players: {} };
+  let j = 0;
+  teams.forEach((t) => t.rows.forEach((r) => {
+    let a = 0, two = 0, fst = 0;
+    for (let s = 0; s < SIMS; s++) { const v = res.tds[s * res.n + j]; if (v) a++; if (v > 1) two++; if (res.first[s] === j) fst++; }
+    index[r.id] = j; out.players[r.id] = { any: a / SIMS, two: two / SIMS, first: fst / SIMS }; j++;
+  }));
+  out.dist = res.teamN.map((arr) => { const d = [0, 0, 0, 0, 0, 0]; arr.forEach((v) => d[Math.min(v, 5)]++); return d.map((c) => c / SIMS); });
+  out.noTD = res.first.reduce((a, v) => a + (v === -1 ? 1 : 0), 0) / SIMS;
+  return (simCache[gid] = out);
+}
+// chance every leg in one game scores, straight from the simulated games, times the measured correction for pairs the
+// simulator still under- or over-links (e.g. a TE and WR on the same team)
+function simJoint(gid, legs) {
+  const sim = simGame(gid); if (!sim) return null;
+  const idx = legs.map((r) => sim.index[r.id]); if (idx.some((i) => i == null)) return null;
+  let hit = 0; for (let s = 0; s < SIMS; s++) if (idx.every((i) => sim.res.tds[s * sim.res.n + i])) hit++;
+  let corr = 1; const PCx = D.sim.pairCorrection || {};
+  for (let i = 0; i < legs.length; i++) for (let k = i + 1; k < legs.length; k++) {
+    const key = `${legs[i].t === legs[k].t ? "same" : "opp"} ${[P[legs[i].id]?.pos, P[legs[k].id]?.pos].sort().join("-")}`;
+    corr *= PCx[key] ?? 1;
+  }
+  return Math.min(hit / SIMS * corr, Math.min(...legs.map((r) => r.p)));
+}
 function renderSlip() {
   const legs = state.slip.map(rowFor).filter(Boolean);
   if (!legs.length) {
@@ -152,7 +229,14 @@ function renderSlip() {
     const pair = [P[a.id]?.pos, P[b.id]?.pos].sort().join("-");
     corr *= table[pair] ?? table.all ?? 1;
   }
-  const combined = Math.min(legs.reduce((a, r) => a * r.p, 1) * corr, Math.min(...legs.map((r) => r.p)));
+  let combined = Math.min(legs.reduce((a, r) => a * r.p, 1) * corr, Math.min(...legs.map((r) => r.p)));
+  // with the simulator: each game's legs together from 5,000 simulated games, different games multiplied
+  let simmed = false;
+  if (D.sim) {
+    const byGame = {}; legs.forEach((r) => (byGame[r.g] = byGame[r.g] || []).push(r));
+    const parts = Object.entries(byGame).map(([gid, ls]) => ls.length > 1 ? simJoint(gid, ls) : ls[0].p);
+    if (parts.every((x) => x != null)) { const naive = legs.reduce((a, r) => a * r.p, 1); combined = parts.reduce((a, b) => a * b, 1); corr = combined / naive; simmed = true; }
+  }
   const prices = legs.map(priceOf);
   const allPriced = prices.every((o) => o != null);
   const book = parseOdds(state.slipOdds) ?? (allPriced ? (prices.reduce((a, o) => a * decimal(o), 1) - 1) * 100 : null);
@@ -170,7 +254,7 @@ function renderSlip() {
     <div class="kv"><span>Fair parlay price</span><b>${fair(combined)}</b></div>
     <label class="kv" for="slipOdds"><span>FanDuel parlay price</span><input id="slipOdds" type="text" placeholder="${allPriced ? "auto" : "+650"}" value="${esc(state.slipOdds)}" style="width:96px;text-align:right"></label>
     ${verdict}
-    <p class="note">${sameGame ? `Same-game legs adjusted ${corr < 1 ? "down" : "up"} ${Math.abs((corr - 1) * 100).toFixed(0)}% from the backtest: teammates cannibalise each other's touchdowns (two RBs on one team hit together about 12% less often than their odds multiplied), while players on opposite sides of a game hit together about 10% more (shootouts).` : "Different games are treated as independent."}</p>
+    <p class="note">${sameGame && simmed ? `Same-game legs from ${SIMS.toLocaleString()} simulated games: ${corr < 1 ? "down" : "up"} ${Math.abs((corr - 1) * 100).toFixed(0)}% from their odds multiplied. Teammates take touchdowns from each other (two RBs on one team hit together about 12% less often), while players on opposite sides rise together in shootouts (about 10% more).` : sameGame ? `Same-game legs adjusted ${corr < 1 ? "down" : "up"} ${Math.abs((corr - 1) * 100).toFixed(0)}% from the backtest: teammates cannibalise each other's touchdowns (two RBs on one team hit together about 12% less often than their odds multiplied), while players on opposite sides of a game hit together about 10% more (shootouts).` : "Different games are treated as independent."}</p>
     <button class="chip" id="clearSlip" style="margin-top:8px">Clear slip</button>`;
 }
 function renderGames() {
@@ -178,14 +262,19 @@ function renderGames() {
   $("gamesTitle").textContent = `Week ${state.week} by game`;
   const gs = D.games.filter((g) => g.week === state.week);
   $("games").innerHTML = gs.map((g) => {
-    const col = (t, imp, score) => {
+    const sim = simGame(g.id);
+    const col = (t, imp, score, ti) => {
       const ps = (byWeek[state.week] || []).filter((r) => r.g === g.id && r.t === t).slice(0, 6);
+      const dist = sim ? sim.dist[ti] : null;
+      const distTxt = dist ? `<div class="tdist" title="Touchdowns by this team's players in ${SIMS.toLocaleString()} simulated games">${dist.map((v, k) => `<span><i style="height:${Math.round(v * 100 / Math.max(...dist) * 0.9)}%"></i><b>${k === 5 ? "5+" : k}</b><em>${Math.round(v * 100)}%</em></span>`).join("")}</div>` : "";
       return `<div class="teamcol"><h4>${esc(team(t))} ${score != null ? `<span class="score">${score}</span>` : `<span>${imp == null ? "" : imp.toFixed(1) + (g.estimated ? " est." : "") + " implied pts"}</span>`}</h4>
-        ${ps.map((r) => `<div class="mini" data-open="${esc(r.id)}"><span class="who"><b style="font-weight:500">${esc(name(r.id))}${injury(r)}</b></span>${bar(r.p, 62)}<span class="num">${played ? result(r) : fair(r.p)}</span></div>`).join("") || `<p class="note">No players priced.</p>`}</div>`;
+        ${distTxt}
+        ${ps.map((r) => `<div class="mini" data-open="${esc(r.id)}"><span class="who"><b style="font-weight:500">${esc(name(r.id))}${injury(r)}</b>${sim && sim.players[r.id] ? `<small class="simline">2+ ${pct(sim.players[r.id].two)} · 1st TD ${pct(sim.players[r.id].first)}</small>` : ""}</span>${bar(r.p, 62)}<span class="num">${played ? result(r) : fair(r.p)}</span></div>`).join("") || `<p class="note">No players priced.</p>`}</div>`;
     };
     const meta = (g.awayScore != null ? "Final" : `${kickoff(g)}${g.total != null ? " · total " + g.total : ""}`) + (wxText(g) ? " · " + wxText(g) : g.roof && ["dome", "closed"].includes(g.roof) ? " · indoors" : "");
     return `<article class="panel game"><header><h3>${esc(g.away)} @ ${esc(g.home)}</h3><span class="meta">${esc(meta)}</span></header>
-      ${col(g.away, g.awayImplied, g.awayScore)}${col(g.home, g.homeImplied, g.homeScore)}</article>`;
+      ${col(g.away, g.awayImplied, g.awayScore, 0)}${col(g.home, g.homeImplied, g.homeScore, 1)}
+      ${sim ? `<p class="note">Bars: touchdowns by each team's skill players in ${SIMS.toLocaleString()} simulated games. No offensive TD at all in ${pct(sim.noTD)}.</p>` : ""}</article>`;
   }).join("") || `<p class="empty">No games this week.</p>`;
   $("gamesBanner").innerHTML = banner();
 }
@@ -328,6 +417,7 @@ function openReport(id) {
       ${valueLine ? `<div style="grid-column:1/-1">${valueLine}</div>` : ""}
       ${r.td != null ? `<div class="kv" style="grid-column:1/-1"><span>Result</span><b>${result(r)}</b></div>` : ""}
     </div>
+    ${simPanel(r)}
     ${marketPanel(r)}
     <div class="panel why"><h3 style="margin:0">Why ${letter}</h3><ul>${why.map((w) => `<li class="${w.cls}">${esc(w.text)}</li>`).join("")}</ul>
       <p class="note">▲ pushes his chance up, ▼ pulls it down, compared with an average player-game. Ordered by how much each one moves the model. Grade scale: A+ 55%+, A 45%+, B+ 38%+, B 30%+, C+ 24%+, C 18%+, D 12%+, F under 12%.</p></div>
@@ -340,6 +430,17 @@ function openReport(id) {
   document.body.style.overflow = "hidden";
   document.querySelector(".sheet").scrollTop = 0;
   document.querySelector(".sheet").focus();
+}
+function simPanel(r) {
+  const sim = simGame(r.g); if (!sim || !sim.players[r.id]) return "";
+  const me = sim.players[r.id], ti = sim.teams[0].team === r.t ? 0 : 1, dist = sim.dist[ti];
+  const atLeast = (k) => dist.slice(k).reduce((a, b) => a + b, 0);
+  return `<div class="panel why"><h3 style="margin:0">${SIMS.toLocaleString()} simulated games</h3>
+    <div class="kv"><span>Scores (anytime)</span><b>${pct(me.any, 1)} (${fair(me.any)})</b></div>
+    <div class="kv"><span>2+ touchdowns</span><b>${pct(me.two, 1)} (${fair(me.two)})</b></div>
+    <div class="kv"><span>First touchdown of the game</span><b>${pct(me.first, 1)} (${fair(me.first)})</b></div>
+    <div class="kv"><span>${esc(team(r.t))} skill players score 3+ TDs</span><b>${pct(atLeast(3))}</b></div>
+    <p class="note" style="margin-top:8px">Each game is played ${SIMS.toLocaleString()} times: a shared game script (shootout or slog), each team's touchdown count, and every touchdown handed to a player by his role. First touchdown leaves out defensive and special-teams scores, which FanDuel counts, so it runs a bit high.</p></div>`;
 }
 function marketPanel(r) {
   const m = r.mk;

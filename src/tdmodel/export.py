@@ -77,6 +77,17 @@ def weatherLine(gid):
     w = _wx.loc[gid]
     return {"rain": w.get("rain"), "snow": w.get("snow"), "wind": w.get("wind"), "temp": w.get("temp"),
             "chance": w.get("rainChance"), "text": text(w.get("forecast"))}
+def simParams():
+    # game simulator settings fitted by simulate.py (the browser runs the 5,000 simulations per game)
+    try:
+        with open(DATA + "sim_params.json") as f:
+            p = json.load(f)
+        v = p.get("validation", {})
+        return {k: p[k] for k in ("gameSD", "a", "b", "playerSD", "rbSD") if k in p} | {
+            "pairCorrection": p.get("pairCorrection", {}),
+            "check": {"anytimeGap": v.get("anytimeGap"), "twoPlus": v.get("twoPlus"), "pairs": {k: v["pairs"][k] for k in ("same all", "opp all", "same RB-RB") if k in v.get("pairs", {})}}}
+    except FileNotFoundError:
+        return None
 def exportSite():
     with open(DATA + "model_report.json") as f:
         report = json.load(f)
@@ -156,7 +167,7 @@ def exportSite():
                          "predicted": g["prob"].sum(), "scorers": int((g["tds"] > 0).sum())})
         weeks.append(item)
     data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
-            "teamNames": TEAM_NAMES, "missing": missing,
+            "teamNames": TEAM_NAMES, "missing": missing, "sim": simParams(),
             "odds": {"fetched": odds.get("fetched"), "remaining": odds.get("remaining"), "matched": sum(v.get("fd") is not None for v in fanduel.values()),
                      "books": len({p.get("book", "fanduel") for p in odds.get("prices", [])})} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
     with open(OUTPUT, "w") as f:
