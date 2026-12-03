@@ -1,14 +1,12 @@
-# keeps the TD PowerScore site current: every morning it pulls new games, rosters and the injury report from nflverse,
+# keeps the TD PowerScore site current: every hour it pulls new games, rosters and the injury report from nflverse,
 # rebuilds the features, refits the model and deploys the webapp folder to GitHub Pages. It also runs on every push and on demand.
 name: Deploy site
 on:
   push:
     branches: [main]
   schedule:
-    # 11:00 UTC = 6-7 AM Eastern, after the previous night's games are posted
-    - cron: "0 11 * * *"
-    # 17:00 UTC on Sundays = noon Eastern, to catch the final injury designations before the early games
-    - cron: "0 17 * * 0"
+    # every hour, at 17 past: new games, injury reports, Vegas lines, weather forecasts and (on their own schedule) FanDuel prices
+    - cron: "17 * * * *"
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,6 +34,10 @@ jobs:
         run: python -m src.tdmodel.run --daily
         env:
           PYTHONUNBUFFERED: "1"
+          # FanDuel prices: add the ODDS_API_KEY secret (the-odds-api.com). ODDS_REFRESH_HOURS is a repo variable:
+          # 24 fits the free 500-credit plan, 1 needs the 20K plan. Without a key the site works with typed-in prices.
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDS_REFRESH_HOURS: ${{ vars.ODDS_REFRESH_HOURS || '24' }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -47,6 +47,16 @@ The website in `webapp/` is static: `data.js` holds this week's predictions, las
 
 1. Create a new repo (for example `NFL-TD-Model`) and push this folder to `main`.
 2. In the repo, Settings → Pages → Source: **GitHub Actions**.
-3. The workflow in `.github/workflows/pages.yml` runs on every push, every morning at 6-7 AM Eastern, and Sunday at noon Eastern for final injury news.
+3. The workflow in `.github/workflows/pages.yml` runs on every push and every hour (at 17 past).
+
+## Live FanDuel prices
+
+FanDuel has no public API, so prices come from [The Odds API](https://the-odds-api.com), which carries FanDuel's anytime TD lines.
+
+1. Sign up at the-odds-api.com and copy your API key.
+2. In this repo: Settings → Secrets and variables → Actions → **New repository secret**, name `ODDS_API_KEY`, paste the key.
+3. Optional: under the **Variables** tab add `ODDS_REFRESH_HOURS`. Each refresh costs about 1 credit per game (about 15 a week). The default of `24` fits the free 500-credit plan; `1` (hourly) needs the 20,000-credit plan.
+
+Prices show in green on the board and feed the edge, "Best edges" sort, player report and parlay slip. A price you type always overrides FanDuel's.
 
 Not betting advice.

@@ -55,8 +55,11 @@ const result = (r) => r.td > 0 ? `<span class="hit">${r.td > 1 ? r.td + " TD" : 
 // grade: the model's chance, on the scale an anytime TD bettor thinks in
 const GRADES = [[0.55, "A+", "a"], [0.45, "A", "a"], [0.38, "B+", "b"], [0.30, "B", "b"], [0.24, "C+", "c"], [0.18, "C", "c"], [0.12, "D", "d"], [0, "F", "f"]];
 const gradeOf = (p) => GRADES.find(([t]) => p >= t);
+// FanDuel price for a row: one you typed wins, otherwise the live price pulled from FanDuel (via The Odds API)
+const priceOf = (r) => parseOdds(state.odds[r.id]) ?? (r && r.fd != null ? r.fd : null);
+const isLive = (r) => state.odds[r.id] == null && r.fd != null;
 function edgeCell(r) {
-  const o = parseOdds(state.odds[r.id]);
+  const o = priceOf(r);
   if (o == null) return `<span class="num neg-edge">–</span>`;
   const e = r.p - implied(o);
   return `<span class="num edge ${e > 0 ? "pos-edge" : "neg-edge"}" title="Expected return per $1: ${(r.p * decimal(o) - 1).toFixed(2)}">${e > 0 ? "+" : ""}${(e * 100).toFixed(1)}</span>`;
@@ -79,10 +82,11 @@ function renderBoard() {
   $("boardLede").textContent = played ? "What the model said before each game and who scored. Click a player for his full report." :
     "The model's chance each player scores a rushing, receiving or return touchdown. Click a player for his report and grade, type the FanDuel anytime TD price to see the edge, and tap + to build a slip.";
   $("filters").querySelector("#edgeOnly").hidden = played;
+  $("edgeOnly").textContent = D.odds && D.odds.matched ? "Best edges" : "Has FanDuel price";
   $("slip").hidden = played;
   document.querySelector("#view-board .layout").style.gridTemplateColumns = played ? "minmax(0,1fr)" : "";
   let list = (byWeek[state.week] || []).filter((r) => (state.pos === "ALL" || P[r.id]?.pos === state.pos) && (!state.game || r.g === state.game));
-  if (state.edgeOnly && !played) list = list.filter((r) => parseOdds(state.odds[r.id]) != null).sort((a, b) => (b.p - implied(parseOdds(state.odds[b.id]))) - (a.p - implied(parseOdds(state.odds[a.id]))));
+  if (state.edgeOnly && !played) list = list.filter((r) => priceOf(r) != null).sort((a, b) => (b.p - implied(priceOf(b))) - (a.p - implied(priceOf(a))));
   list = list.slice(0, 150);
   const head = `<div class="row head"><span></span><span>Player</span><span class="barcell">Chance to score</span><span class="num fair">Fair</span>${played ? `<span></span><span class="num">Result</span>` : `<span class="num">FanDuel</span><span class="num">Edge</span>`}</div>`;
   const rows = list.map((r) => {
@@ -93,11 +97,13 @@ function renderBoard() {
       <span class="barcell">${bar(r.p)}</span>
       <span class="num fair">${fair(r.p)}</span>
       ${played ? `<span></span><span class="res">${result(r)}</span>` :
-        `<span class="odds"><input type="text" placeholder="+150" aria-label="FanDuel odds for ${esc(p.name)}" data-odds="${esc(r.id)}" value="${esc(state.odds[r.id] || "")}"></span>${edgeCell(r)}`}
+        `<span class="odds"><input type="text" placeholder="+150" aria-label="FanDuel odds for ${esc(p.name)}" data-odds="${esc(r.id)}" value="${esc(state.odds[r.id] || (r.fd != null ? fmtOdds(r.fd) : ""))}" class="${isLive(r) ? "live" : ""}" title="${isLive(r) ? "Live FanDuel price" : "Your price"}"></span>${edgeCell(r)}`}
     </div>`;
   }).join("");
   $("board").innerHTML = head + (rows || `<div class="empty">${state.edgeOnly ? "Type a FanDuel price next to a player to see him here." : "No players match."}</div>`);
-  $("boardBanner").innerHTML = banner();
+  const od = D.odds;
+  const oddsNote = !played && od && od.fetched ? `<p class="banner">FanDuel prices (green) pulled ${esc(new Date(od.fetched).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }))} for ${od.matched} players. Type over any price to use your own; clear it to go back to FanDuel's.</p>` : "";
+  $("boardBanner").innerHTML = banner() + oddsNote;
 }
 function renderSlip() {
   const legs = state.slip.map(rowFor).filter(Boolean);
@@ -116,7 +122,7 @@ function renderSlip() {
     corr *= table[pair] ?? table.all ?? 1;
   }
   const combined = Math.min(legs.reduce((a, r) => a * r.p, 1) * corr, Math.min(...legs.map((r) => r.p)));
-  const prices = legs.map((r) => parseOdds(state.odds[r.id]));
+  const prices = legs.map(priceOf);
   const allPriced = prices.every((o) => o != null);
   const book = parseOdds(state.slipOdds) ?? (allPriced ? (prices.reduce((a, o) => a * decimal(o), 1) - 1) * 100 : null);
   const sameGame = new Set(legs.map((r) => r.g)).size < legs.length;
@@ -256,7 +262,7 @@ function openReport(id) {
   const posRank = peers.filter((x) => x.p > r.p).length + 1;
   const [, letter, cls] = gradeOf(r.p);
   const g = gamesById[r.g] || {};
-  const o = parseOdds(state.odds[id]);
+  const o = priceOf(r);
   const valueLine = o != null ? (() => { const e = r.p - implied(o); const ev = r.p * decimal(o) - 1;
     return `<div class="kv"><span>FanDuel ${fmtOdds(o)} implies</span><b>${pct(implied(o))}</b></div><div class="kv"><span>Edge · return per $1</span><b class="${e > 0 ? "hit" : "miss"}">${e > 0 ? "+" : ""}${(e * 100).toFixed(1)} pts · ${ev > 0 ? "+" : ""}${ev.toFixed(2)}</b></div>`; })()
     : (isPlayed() ? "" : `<div class="kv"><span>FanDuel price</span><b class="sub">type it on the board</b></div>`);

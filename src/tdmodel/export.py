@@ -81,6 +81,9 @@ def exportSite():
     with open(DATA + "model_report.json") as f:
         report = json.load(f)
     pred = pd.read_csv(DATA + "season_predictions.csv", low_memory=False)
+    from src.tdmodel.odds import updateOdds, matchOdds
+    odds = updateOdds()
+    fanduel = matchOdds(pred, odds)
     games = pd.read_csv(RAW + "games.csv")
     h = report["chosen"]["halflife"]
     season = int(pred["season"].max())
@@ -105,6 +108,7 @@ def exportSite():
     for _, r in pred[keep].sort_values(["week", "prob"], ascending=[True, False]).iterrows():
         row = {"w": int(r["week"]), "id": r["playerId"], "g": r["game_id"], "t": r["team"], "o": r["opp"], "h": int(r["home"]),
                "p": r["prob"], "x": r["expected"], "imp": r["implied"], "inj": text(r.get("injury")),
+               "fd": fanduel.get((r["game_id"], r["playerId"])),
                "td": None if pd.isna(r["tds"]) or r["upcoming"] == True else r["tds"],
                "stds": r["seasonTDs"], "sg": r["seasonGames"],
                "oppTD": r["oppTDsAllowed"], "oppRz": r["oppRzRate"], "vac": r["vacPos"], "ret": bool(r.get("returning") == True),
@@ -152,7 +156,8 @@ def exportSite():
                          "predicted": g["prob"].sum(), "scorers": int((g["tds"] > 0).sum())})
         weeks.append(item)
     data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
-            "teamNames": TEAM_NAMES, "missing": missing, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
+            "teamNames": TEAM_NAMES, "missing": missing,
+            "odds": {"fetched": odds.get("fetched"), "remaining": odds.get("remaining"), "matched": len(fanduel)} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
     with open(OUTPUT, "w") as f:
         f.write("window.TD_DATA = " + json.dumps(clean(data), separators=(",", ":")) + ";\n")
     print(f"Exported {len(rows)} predictions, {len(players)} players, weeks {weeks[0]['week']}-{weeks[-1]['week']}")
