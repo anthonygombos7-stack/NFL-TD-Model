@@ -1,0 +1,50 @@
+# NFL TD PowerScore
+
+Anytime touchdown chances for every NFL skill player, built the same way as NFL PowerScore.
+
+The model is trained on every regular and postseason game since 2012 using [nflverse](https://github.com/nflverse) play-by-play, schedules, Vegas lines, rosters and injury reports.
+Each player's chance of scoring is predicted from pregame information only:
+
+- **expected touchdowns (xTD)**: every carry and target valued by the league touchdown rate from that spot on the field (a carry from the 2 scores about half the time), recency weighted over the player's recent games
+- his **share of his team's xTD** times the **touchdowns Vegas expects his team to score** (implied points from the spread and total)
+- red-zone share, goal-line carries and targets (inside the 5), target share, air yards, his actual recent touchdowns
+- end-zone targets (passes thrown at or past the goal line), goal-line share and offensive snap share
+- his team's red-zone trips per game and red-zone touchdown rate, pace and pass rate
+- how many touchdowns the opponent allows to his position, its red-zone touchdown rate allowed and EPA allowed per run and per pass
+- home field, dome, wind and cold, position and experience
+
+Touchdowns are anything the player scores himself (rushing, receiving, returns, fumble recoveries), which is how FanDuel settles anytime TD bets. Passing TDs don't count.
+
+Poisson, logistic and boosted-tree versions with different recency windows are all scored with a walk-forward backtest
+(each season from 2016 is predicted by a model trained only on earlier seasons), and the version with the lowest log loss is used.
+Current backtest: log loss 0.4778 against 0.511 for the best simple baseline, and the model is well calibrated from 5% to 50%.
+
+## The site
+
+- **Week picker**: every week of the season. Played weeks show what the model said that morning (fit only on earlier games) and who scored; the next week is live; later weeks are an early look with estimated team totals until Vegas posts lines.
+- **Player report** (click any player): a letter grade from his chance to score, the reasons ranked by how much each moves the model, opportunity metrics with percentiles against his position, Next Gen Stats and PFR advanced stats, and his game log with xTD.
+- **This week**: every player's chance, the fair American price, a box for the FanDuel price and the edge (model chance minus FanDuel's implied chance). Tap + to build a slip; it shows the combined chance, fair parlay price and expected return.
+- **By game**: each team's likeliest scorers with Vegas implied points.
+- **Results**: what the model said before kickoff and who scored, plus every week this season.
+- **Model report**: calibration, versions tested and baselines.
+
+Players ruled Out on the injury report and players on IR are left off. Questionable (Q) and Doubtful (D) players are marked.
+
+## Running it
+
+```
+pip install -r requirements.txt
+python -m src.tdmodel.run            # download data, build features, backtest every version, train, export the site
+python -m src.tdmodel.run --daily    # sync new games, rosters and injuries, refit the chosen version, export (what the GitHub Action runs)
+python -m http.server 5002 --directory webapp
+```
+
+The website in `webapp/` is static: `data.js` holds this week's predictions, last week's results and the backtest report.
+
+## Putting it on GitHub Pages
+
+1. Create a new repo (for example `NFL-TD-Model`) and push this folder to `main`.
+2. In the repo, Settings → Pages → Source: **GitHub Actions**.
+3. The workflow in `.github/workflows/pages.yml` runs on every push, every morning at 6-7 AM Eastern, and Sunday at noon Eastern for final injury news.
+
+Not betting advice.

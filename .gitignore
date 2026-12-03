@@ -1,0 +1,6 @@
+data/raw/
+data/features.csv
+data/*.pkl
+data/season_log.csv
+data/upcoming.csv
+__pycache__/

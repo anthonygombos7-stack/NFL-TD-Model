@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>NFL TD PowerScore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700;800&family=Source+Sans+3:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work: a betting sheet for one person, same family as NFL PowerScore
+   IDEA a sportsbook's anytime-TD board, but every price is the model's fair price
+   PICTURE the ranked board itself: each player's chance drawn as a turf bar
+   COLOUR PowerScore's ground and ink, turf green leads, end-zone orange marks the edge
+   TYPE Saira Condensed + Source Sans 3 (PowerScore's pair)
+   LAYOUT sticky tab bar; board full width; slip pinned beside it on a laptop, below on a phone */
+:root {
+  --ground: #f2f4f0; --surface: #ffffff; --surface-2: #f5f7f3; --ink: #121a15; --ink-2: #435048; --muted: #6f7b73;
+  --line: #dce2dc; --turf: #2f7d4f; --turf-soft: #d7eadd; --zone: #c4522f; --good: #2f7d4f; --bad: #b3261e; --warn: #9a6a00;
+  --display: "Saira Condensed", "Arial Narrow", sans-serif; --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; --ground: #0f1512; --surface: #161e19; --surface-2: #1c2620; --ink: #eef3ef; --ink-2: #b4c0b8; --muted: #87948b; --line: #28342d; --turf: #4fae76; --turf-soft: #1f3a2a; --zone: #e0724d; --good: #58b77e; --bad: #f07167; --warn: #e0b341; }
+}
+:root[data-theme="dark"] { color-scheme: dark; --ground: #0f1512; --surface: #161e19; --surface-2: #1c2620; --ink: #eef3ef; --ink-2: #b4c0b8; --muted: #87948b; --line: #28342d; --turf: #4fae76; --turf-soft: #1f3a2a; --zone: #e0724d; --good: #58b77e; --bad: #f07167; --warn: #e0b341; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 var(--body); overflow-x: clip; }
+.pad { padding-left: max(4vw, 16px, env(safe-area-inset-left, 0px)); padding-right: max(4vw, 16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1240px; margin: 0 auto; }
+header.board { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; }
+body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: env(safe-area-inset-top, 0px); background: var(--surface); z-index: 11; }
+.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding-block: 14px 6px; }
+h1 { font: 800 clamp(30px, 4.4vw, 44px)/1.05 var(--display); letter-spacing: -.01em; margin: 0; }
+h1 span { color: var(--turf); }
+.sub { color: var(--muted); font-size: 14px; }
+nav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+nav button { font: 600 17px var(--display); letter-spacing: .01em; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--ink-2); padding: 8px 12px 9px; cursor: pointer; white-space: nowrap; }
+nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--turf); }
+nav button:hover { color: var(--ink); }
+main { padding-block: 22px 56px; }
+h2 { font: 700 clamp(24px, 3vw, 32px)/1.1 var(--display); margin: 0 0 4px; }
+h3 { font: 700 20px/1.2 var(--display); margin: 0; }
+.lede { color: var(--ink-2); margin: 0 0 16px; max-width: 70ch; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.slip { position: sticky; top: 120px; padding: 16px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.chip { font: 600 15px var(--body); border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: 6px 14px; cursor: pointer; min-height: 36px; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+select, input[type="text"] { font: 16px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 36px; }
+.rows { overflow: hidden; }
+.row { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(90px, 1.2fr) 58px 86px 64px; gap: 10px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--line); }
+.row.head { border-top: 0; font-size: 13px; color: var(--muted); padding-block: 8px; }
+.rank { font: 700 18px var(--display); color: var(--muted); text-align: right; }
+.who b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who small { color: var(--muted); font-size: 13px; }
+.pos { font: 700 12px var(--body); padding: 1px 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2); margin-right: 4px; }
+.inj { font: 700 12px var(--body); color: var(--warn); margin-left: 4px; }
+.bar { position: relative; height: 22px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.bar i { position: absolute; inset: 0 auto 0 0; background: var(--turf); border-radius: 4px; }
+.bar em { position: absolute; left: 8px; top: 0; font: 700 14px/22px var(--body); font-style: normal; color: #fff; white-space: nowrap; }
+.bar em.out { color: var(--ink); }
+.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; font-size: 15px; }
+.odds input { width: 100%; text-align: right; padding: 4px 8px; min-height: 32px; font-variant-numeric: tabular-nums; }
+.edge { font-weight: 700; }
+.pos-edge { color: var(--good); }
+.neg-edge { color: var(--muted); }
+.add { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 18px var(--body); cursor: pointer; }
+.add[aria-pressed="true"] { background: var(--turf); border-color: var(--turf); color: #fff; }
+.row .rank { display: flex; justify-content: flex-end; }
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; }
+.game { padding: 14px 16px; }
+.game header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.game .meta { color: var(--muted); font-size: 14px; }
+.teamcol h4 { font: 700 16px var(--display); margin: 10px 0 4px; display: flex; justify-content: space-between; }
+.teamcol h4 span { color: var(--muted); font: 500 14px var(--body); }
+.mini { display: grid; grid-template-columns: minmax(0, 1fr) 110px 52px; gap: 8px; align-items: center; padding: 3px 0; font-size: 15px; }
+.mini .bar { height: 16px; }
+.slip h3 { margin-bottom: 8px; }
+.slip ul { list-style: none; margin: 0 0 12px; padding: 0; }
+.slip li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.slip li button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; }
+.big { font: 800 44px/1 var(--display); color: var(--turf); }
+.kv { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; padding: 3px 0; }
+.kv b { font-variant-numeric: tabular-nums; }
+.note { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+.empty { color: var(--muted); padding: 18px 14px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); gap: 12px; margin-bottom: 18px; }
+.stat { padding: 14px 16px; }
+.stat b { display: block; font: 800 34px/1.05 var(--display); }
+.stat span { color: var(--muted); font-size: 14px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { padding: 8px 10px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { font-weight: 600; color: var(--muted); font-size: 13px; border-top: 0; }
+th:first-child, td:first-child { text-align: left; }
+.hit { color: var(--good); font-weight: 700; }
+.miss { color: var(--muted); }
+.calib { padding: 16px; }
+.cal { display: grid; grid-template-columns: 70px minmax(0, 1fr) 96px; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; }
+.cal .track { position: relative; height: 18px; background: var(--surface-2); border-radius: 4px; }
+.cal .track i { position: absolute; inset: 0 auto 0 0; background: var(--turf-soft); border-right: 2px solid var(--turf); }
+.cal .track s { position: absolute; top: -3px; width: 4px; height: 24px; background: var(--zone); border-radius: 2px; margin-left: -2px; }
+.legend { display: flex; gap: 16px; font-size: 14px; color: var(--ink-2); margin: 4px 0 10px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 14px; height: 10px; background: var(--turf-soft); border-right: 2px solid var(--turf); margin-right: 6px; }
+.legend s { display: inline-block; width: 4px; height: 12px; background: var(--zone); margin-right: 6px; vertical-align: -1px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.prose p { margin: 0 0 10px; max-width: 68ch; color: var(--ink-2); }
+.grade-chip { font: 800 16px var(--display); color: var(--ink-2); }
+.weekpick { margin-left: auto; font: 600 15px var(--body); color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
+.weekpick select { font-weight: 600; }
+.row:not(.head) { cursor: pointer; }
+.row:not(.head):hover { background: var(--surface-2); }
+.row .res { font-weight: 700; text-align: right; }
+.banner { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-size: 15px; color: var(--ink-2); margin: 0 0 14px; }
+.mini { cursor: pointer; border-radius: 4px; }
+.mini:hover { background: var(--surface-2); }
+.score { font: 700 18px var(--display); }
+.drawer { position: fixed; inset: 0; z-index: 30; }
+.scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }
+.sheet { position: absolute; top: 0; right: 0; bottom: 0; width: min(640px, 100%); background: var(--ground); overflow-y: auto; padding: calc(env(safe-area-inset-top, 0px) + 20px) max(20px, env(safe-area-inset-right, 0px)) 40px 20px; box-shadow: -8px 0 24px rgb(0 0 0 / .12); outline: none; }
+.close { float: right; margin-left: 12px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 22px; cursor: pointer; z-index: 2; }
+.rep-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; margin: 4px 0 16px; }
+.rep-head h2 { margin: 0; }
+.rep-head .sub { display: block; }
+.gradebox { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: center; padding: 14px 16px; margin-bottom: 14px; }
+.grade { font: 800 64px/1 var(--display); width: 84px; text-align: center; border-radius: 10px; padding: 8px 0; color: #fff; grid-row: span 4; }
+.g-a { background: var(--turf); } .g-b { background: #5f8f3a; } .g-c { background: #a08a2a; } .g-d { background: var(--zone); } .g-f { background: var(--bad); }
+.gradebox .kv { padding: 1px 0; }
+.why { padding: 14px 16px; margin-bottom: 14px; }
+.why ul { margin: 8px 0 0; padding-left: 0; list-style: none; }
+.why li { padding: 8px 0 8px 26px; border-top: 1px solid var(--line); position: relative; font-size: 15px; }
+.why li::before { position: absolute; left: 2px; top: 8px; font-weight: 800; }
+.why li.up::before { content: "▲"; color: var(--good); font-size: 12px; top: 11px; }
+.why li.down::before { content: "▼"; color: var(--bad); font-size: 12px; top: 11px; }
+.why li.flat::before { content: "•"; color: var(--muted); }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 0 20px; padding: 10px 16px; margin-bottom: 14px; }
+.metric { display: grid; grid-template-columns: minmax(0, 1fr) 70px; gap: 2px 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.metric b { text-align: right; font-variant-numeric: tabular-nums; }
+.metric .pct { grid-column: 1 / -1; height: 6px; background: var(--surface-2); border-radius: 3px; position: relative; }
+.metric .pct i { position: absolute; inset: 0 auto 0 0; background: var(--turf); border-radius: 3px; }
+.metric small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.sheet h3 { margin: 18px 0 6px; }
+.sheet table { font-size: 14px; }
+.sheet th, .sheet td { padding: 6px 7px; }
+@media (max-width: 600px) { .grade { font-size: 52px; width: 70px; } .grade-chip { font: 800 16px var(--display); color: var(--ink-2); }
+.weekpick { margin-left: 0; } }
+footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
+@media (max-width: 900px) { .layout, .two { grid-template-columns: minmax(0, 1fr); } .slip { position: static; } }
+@media (max-width: 600px) {
+  .row { grid-template-columns: 34px minmax(0, 1fr) 76px 64px; row-gap: 6px; padding-inline: 10px; }
+  .row .barcell { grid-column: 2 / -1; grid-row: 2; }
+  .row .fair { display: none; }
+  .row.head .barcell { display: none; }
+  .mini { grid-template-columns: minmax(0, 1fr) 80px 48px; }
+  .cal { grid-template-columns: 58px minmax(0, 1fr) 80px; }
+}
+</style>
+</head>
+<body>
+<header class="board pad">
+  <div class="wrap">
+    <div class="top"><h1>NFL <span>TD</span> PowerScore</h1><span class="sub" id="sub">Anytime touchdown chances</span>
+      <label class="weekpick" for="weekFilter">Week <select id="weekFilter"></select></label></div>
+    <nav role="tablist" id="tabs">
+      <button role="tab" data-view="board" aria-selected="true">This week</button>
+      <button role="tab" data-view="games">By game</button>
+      <button role="tab" data-view="last">Results</button>
+      <button role="tab" data-view="report">Model report</button>
+    </nav>
+  </div>
+</header>
+<main class="pad"><div class="wrap">
+  <section id="view-board">
+    <h2 id="boardTitle">This week's touchdown board</h2>
+    <p class="lede" id="boardLede"></p>
+    <div id="boardBanner"></div>
+    <div class="layout">
+      <div>
+        <div class="filters" id="filters">
+          <button class="chip" data-pos="ALL" aria-pressed="true">All</button>
+          <button class="chip" data-pos="RB" aria-pressed="false">RB</button>
+          <button class="chip" data-pos="WR" aria-pressed="false">WR</button>
+          <button class="chip" data-pos="TE" aria-pressed="false">TE</button>
+          <button class="chip" data-pos="QB" aria-pressed="false">QB</button>
+          <select id="gameFilter" aria-label="Game"><option value="">All games</option></select>
+          <button class="chip" id="edgeOnly" aria-pressed="false">Has FanDuel price</button>
+        </div>
+        <div class="panel rows" id="board"></div>
+      </div>
+      <aside class="panel slip" id="slip"></aside>
+    </div>
+  </section>
+  <section id="view-games" hidden>
+    <h2 id="gamesTitle">By game</h2>
+    <p class="lede" id="gamesLede">Each team's likeliest scorers, with the Vegas implied points the model uses. Click a player for his report.</p>
+    <div id="gamesBanner"></div>
+    <div class="games" id="games"></div>
+  </section>
+  <section id="view-last" hidden>
+    <h2 id="lastTitle">Results</h2>
+    <p class="lede">What the model said before kickoff and who scored. These are true out-of-sample picks: this season is predicted by a model trained only on earlier seasons.</p>
+    <div class="stats" id="lastStats"></div>
+    <div class="two">
+      <div class="panel scroll"><table id="lastTable"></table></div>
+      <div class="panel scroll"><table id="weeksTable"></table></div>
+    </div>
+  </section>
+  <section id="view-report" hidden>
+    <h2>Model report</h2>
+    <div class="stats" id="reportStats"></div>
+    <div class="two">
+      <div class="panel calib">
+        <h3>Does 30% mean 30%?</h3>
+        <div class="legend"><span><i></i>Model said</span><span><s></s>Actually scored</span></div>
+        <div id="calib"></div>
+      </div>
+      <div class="prose">
+        <h3>How it works</h3>
+        <p>Every carry and target since 2012 is valued by where it happened on the field. A carry from the 2 scores about half the time, one from midfield almost never. Adding those up gives each player's expected touchdowns (xTD) per game, recency weighted over his recent games.</p>
+        <p>The model multiplies a player's share of his team's xTD by the touchdowns Vegas expects his team to score (from the spread and total). It then adjusts for red-zone and goal-line usage, his actual scoring, how many touchdowns the defense allows to his position, home field and dome games.</p>
+        <p>Several versions are scored in a walk-forward backtest, where each season from 2016 is predicted only from earlier seasons. The version with the lowest log loss is used. Players ruled Out on the injury report are removed. Teammates' chances don't go up when someone is out until his usage changes in the data.</p>
+        <div class="panel scroll"><table id="versions"></table></div>
+      </div>
+    </div>
+  </section>
+</div></main>
+<div class="drawer" id="drawer" hidden>
+  <div class="scrim" data-close></div>
+  <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="repName" tabindex="-1">
+    <button class="close" data-close aria-label="Close report">×</button>
+    <div id="report"></div>
+  </aside>
+</div>
+<footer class="pad"><div class="wrap" id="foot"></div></footer>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

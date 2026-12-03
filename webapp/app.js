@@ -1,0 +1,316 @@
+{
+const D = window.TD_DATA;
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (p, d = 0) => (p * 100).toFixed(d) + "%";
+const num = (v, d = 1) => v == null ? "–" : Number(v).toFixed(d);
+// American odds <-> probability
+const fair = (p) => p >= 0.5 ? "-" + Math.round(100 * p / (1 - p)) : "+" + Math.round(100 * (1 - p) / p);
+const implied = (o) => o > 0 ? 100 / (o + 100) : -o / (-o + 100);
+const decimal = (o) => o > 0 ? 1 + o / 100 : 1 + 100 / -o;
+const parseOdds = (s) => { const v = parseFloat(String(s || "").replace(/[^\d+\-.]/g, "")); return Number.isFinite(v) && Math.abs(v) >= 100 ? v : null; };
+const fmtOdds = (o) => (o > 0 ? "+" : "") + Math.round(o);
+const ord = (n) => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem("tdps-" + k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("tdps-" + k, JSON.stringify(v)); } catch (e) {} },
+};
+const P = D.players;
+const name = (id) => P[id]?.name || id;
+const team = (t) => D.teamNames[t] || t;
+const gamesById = Object.fromEntries(D.games.map((g) => [g.id, g]));
+const byWeek = {};
+D.preds.forEach((r) => { (byWeek[r.w] = byWeek[r.w] || []).push(r); });
+const weekInfo = Object.fromEntries(D.weeks.map((w) => [w.week, w]));
+const lastPlayed = Math.max(0, ...D.weeks.filter((w) => w.status === "played").map((w) => w.week));
+const state = { week: D.nextWeek || lastPlayed, pos: "ALL", game: "", edgeOnly: false, odds: {}, slip: [], slipOdds: "" };
+const isPlayed = () => weekInfo[state.week]?.status === "played";
+function loadWeek() {
+  state.odds = store.get(`odds-${D.season}-${state.week}`, {});
+  const ids = new Set((byWeek[state.week] || []).map((r) => r.id));
+  state.slip = store.get(`slip-${D.season}-${state.week}`, []).filter((id) => ids.has(id));
+  state.slipOdds = ""; state.game = "";
+}
+const saveOdds = () => store.set(`odds-${D.season}-${state.week}`, state.odds);
+const saveSlip = () => store.set(`slip-${D.season}-${state.week}`, state.slip);
+const rowFor = (id) => (byWeek[state.week] || []).find((r) => r.id === id);
+const kickoff = (g) => {
+  const d = new Date(g.day + "T12:00:00");
+  const day = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  if (!g.time) return day;
+  let [h, m] = g.time.split(":").map(Number);
+  const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
+  return `${day}, ${h}:${String(m).padStart(2, "0")} ${ap} ET`;
+};
+const injury = (r) => r.inj ? `<span class="inj" title="${esc(r.inj)} on the injury report">${esc(r.inj[0])}</span>` : "";
+const bar = (p, cut = 22) => { const w = Math.max(2, Math.min(100, p * 100 / 0.75)); const out = w < cut; return `<div class="bar"><i style="width:${w}%"></i><em class="${out ? "out" : ""}" style="${out ? `left:calc(${w}% + 6px)` : ""}">${pct(p)}</em></div>`; };
+const result = (r) => r.td > 0 ? `<span class="hit">${r.td > 1 ? r.td + " TD" : "TD"}</span>` : `<span class="miss">No</span>`;
+// grade: the model's chance, on the scale an anytime TD bettor thinks in
+const GRADES = [[0.55, "A+", "a"], [0.45, "A", "a"], [0.38, "B+", "b"], [0.30, "B", "b"], [0.24, "C+", "c"], [0.18, "C", "c"], [0.12, "D", "d"], [0, "F", "f"]];
+const gradeOf = (p) => GRADES.find(([t]) => p >= t);
+function edgeCell(r) {
+  const o = parseOdds(state.odds[r.id]);
+  if (o == null) return `<span class="num neg-edge">–</span>`;
+  const e = r.p - implied(o);
+  return `<span class="num edge ${e > 0 ? "pos-edge" : "neg-edge"}" title="Expected return per $1: ${(r.p * decimal(o) - 1).toFixed(2)}">${e > 0 ? "+" : ""}${(e * 100).toFixed(1)}</span>`;
+}
+function renderWeekOptions() {
+  $("weekFilter").innerHTML = D.weeks.map((w) => `<option value="${w.week}" ${w.week === state.week ? "selected" : ""}>${w.week}${w.status === "next" ? " (next)" : w.status === "future" ? " (early look)" : ""}</option>`).join("");
+  $("gameFilter").innerHTML = `<option value="">All games</option>` + D.games.filter((g) => g.week === state.week).map((g) => `<option value="${esc(g.id)}">${esc(g.away)} @ ${esc(g.home)}</option>`).join("");
+}
+function banner() {
+  const w = weekInfo[state.week];
+  const gs = D.games.filter((g) => g.week === state.week);
+  if (!w) return "";
+  if (w.status === "played") return `<p class="banner">Week ${state.week} is final. Chances are what the model said before kickoff, from a model trained only on games before that week. Its top 10 picks went ${w.topHits} for 10 (it expected ${(w.topPredicted * 10).toFixed(1)}).</p>`;
+  if (w.status === "future") return `<p class="banner">Early look. Usage is as of the last game played${gs.some((g) => g.estimated) ? ", there is no Vegas line yet so team totals are estimated from this season's lines," : ""} and injuries aren't known yet. These will move.</p>`;
+  return "";
+}
+function renderBoard() {
+  const played = isPlayed();
+  $("boardTitle").textContent = `Week ${state.week} touchdown board`;
+  $("boardLede").textContent = played ? "What the model said before each game and who scored. Click a player for his full report." :
+    "The model's chance each player scores a rushing, receiving or return touchdown. Click a player for his report and grade, type the FanDuel anytime TD price to see the edge, and tap + to build a slip.";
+  $("filters").querySelector("#edgeOnly").hidden = played;
+  $("slip").hidden = played;
+  document.querySelector("#view-board .layout").style.gridTemplateColumns = played ? "minmax(0,1fr)" : "";
+  let list = (byWeek[state.week] || []).filter((r) => (state.pos === "ALL" || P[r.id]?.pos === state.pos) && (!state.game || r.g === state.game));
+  if (state.edgeOnly && !played) list = list.filter((r) => parseOdds(state.odds[r.id]) != null).sort((a, b) => (b.p - implied(parseOdds(state.odds[b.id]))) - (a.p - implied(parseOdds(state.odds[a.id]))));
+  list = list.slice(0, 150);
+  const head = `<div class="row head"><span></span><span>Player</span><span class="barcell">Chance to score</span><span class="num fair">Fair</span>${played ? `<span></span><span class="num">Result</span>` : `<span class="num">FanDuel</span><span class="num">Edge</span>`}</div>`;
+  const rows = list.map((r) => {
+    const p = P[r.id] || {}, inSlip = state.slip.includes(r.id);
+    return `<div class="row" data-open="${esc(r.id)}">
+      <span class="rank">${played ? `<span class="grade-chip">${gradeOf(r.p)[1]}</span>` : `<button class="add" aria-pressed="${inSlip}" aria-label="Add ${esc(p.name)} to slip" data-add="${esc(r.id)}">${inSlip ? "✓" : "+"}</button>`}</span>
+      <span class="who"><b>${esc(p.name)}${injury(r)}</b><small><span class="pos">${esc(p.pos)}</span>${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms</small></span>
+      <span class="barcell">${bar(r.p)}</span>
+      <span class="num fair">${fair(r.p)}</span>
+      ${played ? `<span></span><span class="res">${result(r)}</span>` :
+        `<span class="odds"><input type="text" placeholder="+150" aria-label="FanDuel odds for ${esc(p.name)}" data-odds="${esc(r.id)}" value="${esc(state.odds[r.id] || "")}"></span>${edgeCell(r)}`}
+    </div>`;
+  }).join("");
+  $("board").innerHTML = head + (rows || `<div class="empty">${state.edgeOnly ? "Type a FanDuel price next to a player to see him here." : "No players match."}</div>`);
+  $("boardBanner").innerHTML = banner();
+}
+function renderSlip() {
+  const legs = state.slip.map(rowFor).filter(Boolean);
+  if (!legs.length) {
+    $("slip").innerHTML = `<h3>My slip</h3><p class="note" style="margin-top:0">Tap + next to players to build an anytime TD parlay. The model's combined chance and fair price show here.</p>`;
+    return;
+  }
+  const combined = legs.reduce((a, r) => a * r.p, 1);
+  const prices = legs.map((r) => parseOdds(state.odds[r.id]));
+  const allPriced = prices.every((o) => o != null);
+  const book = parseOdds(state.slipOdds) ?? (allPriced ? (prices.reduce((a, o) => a * decimal(o), 1) - 1) * 100 : null);
+  const sameGame = new Set(legs.map((r) => r.g)).size < legs.length;
+  let verdict = "";
+  if (book != null) {
+    const ev = combined * (1 + book / 100) - 1;
+    verdict = `<div class="kv"><span>FanDuel ${parseOdds(state.slipOdds) != null ? "price" : "(legs multiplied)"}</span><b>${fmtOdds(book)}</b></div>
+      <div class="kv"><span>Expected return per $1</span><b class="${ev > 0 ? "hit" : "miss"}">${ev > 0 ? "+" : ""}${ev.toFixed(2)}</b></div>`;
+  }
+  $("slip").innerHTML = `<h3>My slip · ${legs.length} leg${legs.length > 1 ? "s" : ""}</h3>
+    <ul>${legs.map((r) => `<li><span>${esc(name(r.id))} <span class="sub">${pct(r.p)}</span></span><button data-remove="${esc(r.id)}" aria-label="Remove ${esc(name(r.id))}">×</button></li>`).join("")}</ul>
+    <div class="big">${pct(combined, 1)}</div>
+    <div class="kv"><span>Model chance all hit</span><b>${pct(combined, 1)}</b></div>
+    <div class="kv"><span>Fair parlay price</span><b>${fair(combined)}</b></div>
+    <label class="kv" for="slipOdds"><span>FanDuel parlay price</span><input id="slipOdds" type="text" placeholder="${allPriced ? "auto" : "+650"}" value="${esc(state.slipOdds)}" style="width:96px;text-align:right"></label>
+    ${verdict}
+    <p class="note">Legs are treated as independent.${sameGame ? " Same-game legs are correlated: two players from one offense scoring together is a bit more likely than this, and FanDuel prices that in." : ""}</p>
+    <button class="chip" id="clearSlip" style="margin-top:8px">Clear slip</button>`;
+}
+function renderGames() {
+  const played = isPlayed();
+  $("gamesTitle").textContent = `Week ${state.week} by game`;
+  const gs = D.games.filter((g) => g.week === state.week);
+  $("games").innerHTML = gs.map((g) => {
+    const col = (t, imp, score) => {
+      const ps = (byWeek[state.week] || []).filter((r) => r.g === g.id && r.t === t).slice(0, 6);
+      return `<div class="teamcol"><h4>${esc(team(t))} ${score != null ? `<span class="score">${score}</span>` : `<span>${imp == null ? "" : imp.toFixed(1) + (g.estimated ? " est." : "") + " implied pts"}</span>`}</h4>
+        ${ps.map((r) => `<div class="mini" data-open="${esc(r.id)}"><span class="who"><b style="font-weight:500">${esc(name(r.id))}${injury(r)}</b></span>${bar(r.p, 62)}<span class="num">${played ? result(r) : fair(r.p)}</span></div>`).join("") || `<p class="note">No players priced.</p>`}</div>`;
+    };
+    const meta = g.awayScore != null ? "Final" : `${kickoff(g)}${g.total != null ? " · total " + g.total : ""}`;
+    return `<article class="panel game"><header><h3>${esc(g.away)} @ ${esc(g.home)}</h3><span class="meta">${esc(meta)}</span></header>
+      ${col(g.away, g.awayImplied, g.awayScore)}${col(g.home, g.homeImplied, g.homeScore)}</article>`;
+  }).join("") || `<p class="empty">No games this week.</p>`;
+  $("gamesBanner").innerHTML = banner();
+}
+function renderResults() {
+  const wk = isPlayed() ? state.week : lastPlayed;
+  if (!wk) { $("lastStats").innerHTML = `<p class="empty">No games this season yet.</p>`; return; }
+  const list = byWeek[wk];
+  const w = weekInfo[wk];
+  $("lastTitle").textContent = `Week ${wk} results`;
+  $("lastStats").innerHTML = [
+    [`${w.topHits} of 10`, `top-10 picks scored (model expected ${(w.topPredicted * 10).toFixed(1)})`],
+    [w.scorers, `players scored (model expected ${w.predicted.toFixed(0)})`],
+  ].map(([b, s]) => `<div class="panel stat"><b>${b}</b><span>${s}</span></div>`).join("");
+  $("lastTable").innerHTML = `<tr><th>Top 25 picks</th><th>Chance</th><th>Scored</th></tr>` + list.slice(0, 25).map((r) =>
+    `<tr data-open="${esc(r.id)}" style="cursor:pointer"><td>${esc(name(r.id))} <span class="sub">${esc(P[r.id]?.pos)} ${esc(r.t)}</span></td><td>${pct(r.p)}</td><td>${result(r)}</td></tr>`).join("");
+  $("weeksTable").innerHTML = `<tr><th>Week</th><th>Top 10 hit</th><th>Expected</th><th>Scorers</th><th>Expected</th></tr>` + D.weeks.filter((x) => x.status === "played").reverse().map((x) =>
+    `<tr><td>Week ${x.week}</td><td>${x.topHits}</td><td>${(x.topPredicted * 10).toFixed(1)}</td><td>${x.scorers}</td><td>${x.predicted.toFixed(0)}</td></tr>`).join("");
+}
+function renderReport() {
+  const R = D.report;
+  const m = R.model, base = R.baselines;
+  const bestBase = Math.min(...Object.values(base));
+  $("reportStats").innerHTML = [
+    [m.logLoss.toFixed(3), `log loss over ${m.rows.toLocaleString()} player games, ${R.testSeasons[0]}–${R.testSeasons[1]} (lower is better)`],
+    [((1 - m.logLoss / bestBase) * 100).toFixed(1) + "%", `better than the best simple baseline (${bestBase.toFixed(3)})`],
+    [pct(R.topPicks.actual), `of each week's top-10 picks scored (model said ${pct(R.topPicks.predicted)})`],
+  ].map(([b, s]) => `<div class="panel stat"><b>${b}</b><span>${s}</span></div>`).join("");
+  $("calib").innerHTML = R.calibration.filter((c) => c.n >= 100).map((c) =>
+    `<div class="cal"><span>${esc(c.range)}</span><div class="track"><i style="width:${c.predicted * 100 / 0.7}%"></i><s style="left:${c.actual * 100 / 0.7}%"></s></div><span class="num">${pct(c.actual)} of ${c.n.toLocaleString()}</span></div>`).join("");
+  const kinds = { glm: "Poisson", gbm: "Boosted trees", logistic: "Logistic" };
+  $("versions").innerHTML = `<tr><th>Version tested</th><th>Recency (games)</th><th>Log loss</th></tr>` +
+    R.versions.slice().sort((a, b) => a.logLoss - b.logLoss).map((v) =>
+      `<tr><td>${kinds[v.kind]}${v.kind === R.chosen.kind && v.halflife === R.chosen.halflife ? " <span class=\"hit\">used</span>" : ""}</td><td>${v.halflife}</td><td>${v.logLoss.toFixed(4)}</td></tr>`).join("") +
+    Object.entries(base).map(([k, v]) => `<tr><td>${esc(k)}</td><td>–</td><td>${v.toFixed(4)}</td></tr>`).join("");
+}
+// ---------- player report ----------
+const pctile = (list, v) => list.length ? list.filter((x) => x < v).length / list.length : 0.5;
+const share = (v) => v == null ? "–" : pct(v);
+function percentileRank(r, key, peers) { return pctile(peers.map((x) => x[key] ?? 0), r[key] ?? 0); }
+function reasons(r, peers, week) {
+  const p = P[r.id], pos = p.pos, d = r.d || {};
+  const g = gamesById[r.g] || {};
+  const weekRows = byWeek[week];
+  const teamImps = [...new Map(weekRows.map((x) => [x.t, x.imp])).values()].filter((v) => v != null);
+  const impRank = teamImps.filter((v) => v > r.imp).length + 1;
+  const oppAllowed = [...new Map(weekRows.filter((x) => P[x.id]?.pos === pos).map((x) => [x.o, x.oppTD])).values()].filter((v) => v != null);
+  const oppRank = oppAllowed.filter((v) => v > r.oppTD).length + 1;
+  const priorLog = p.log.filter((l) => l[0] < week);
+  const xSum = priorLog.reduce((a, l) => a + l[8], 0), tSum = priorLog.reduce((a, l) => a + l[9], 0);
+  const redP = percentileRank(r, "red", peers), goalP = percentileRank(r, "goal", peers), xP = percentileRank(r, "xtd", peers);
+  const items = [];
+  const say = (key, text) => items.push({ key, v: d[key] ?? 0, text });
+  say("usage", `${xP >= 0.5 ? "Strong" : "Limited"} scoring role: ${share(r.red)} of the ${team(r.t)}' red-zone touches and targets (${ord(Math.round(redP * 100))} percentile among ${pos}s this week), ${share(r.goal)} of their inside-the-5 work${r.ez >= 0.15 ? ` and ${num(r.ez, 1)} end-zone targets a game` : ""}, on ${share(r.snap)} of snaps. That's worth ${num(r.xtd, 2)} expected touchdowns a game.`);
+  if (priorLog.length) {
+    const hot = tSum > xSum * 1.3 + 0.5, cold = tSum < xSum * 0.7 - 0.5;
+    say("recentTDs", `${tSum} touchdown${tSum === 1 ? "" : "s"} in ${priorLog.length} game${priorLog.length === 1 ? "" : "s"} this season from ${xSum.toFixed(1)} expected.${hot ? " He's scoring above his opportunities, so expect some cooling." : cold ? " He's scored less than his opportunities say, so he's due." : " That's in line with his opportunities."}`);
+  }
+  if (r.imp != null) say("vegas", `${g.estimated ? "Projected" : "Vegas expects"} ${team(r.t)} to score ${r.imp.toFixed(1)} points, ${ord(impRank)} most of the ${teamImps.length} teams this week.${g.estimated ? " No line yet, so this is estimated." : ""}`);
+  if (r.oppTD != null) say("defense", `${team(r.o)} allow ${num(r.oppTD, 2)} touchdowns a game to ${pos}s (${ord(oppRank)} most of ${oppAllowed.length} opponents this week) and turn away ${share(1 - (r.oppRz ?? 0.55))} of red-zone trips.`);
+  if (r.teamRz != null) say("offense", `${team(r.t)} reach the red zone ${num(r.teamTrips, 1)} times a game and score touchdowns on ${share(r.teamRz)} of those trips.`);
+  say("conditions", `${r.h ? "Home" : "Road"} game${g.roof && ["dome", "closed"].includes(g.roof) ? " indoors" : ""}.`);
+  say("role", `${pos} with ${r.sg | 0} games played this season. The model adjusts for how often ${pos}s score.`);
+  items.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  const out = items.filter((it, i) => i < 5 || it.key === "usage").map((it) => ({ ...it, cls: Math.abs(it.v) < 0.04 ? "flat" : it.v > 0 ? "up" : "down" }));
+  if (r.inj) out.unshift({ cls: "down", text: `Listed ${r.inj} on the injury report. The chance assumes he plays; if he's limited, his share drops.` });
+  return out;
+}
+const ADV = [
+  ["ryoe", "Rush yards over expected / att", (v) => (v > 0 ? "+" : "") + num(v, 2), "Next Gen Stats"],
+  ["box8", "Carries vs 8+ in the box", share, "Next Gen Stats"],
+  ["yacAtt", "Yards after contact / att", (v) => num(v, 2), "Pro Football Reference"],
+  ["btRate", "Broken tackles / carry", share, "Pro Football Reference"],
+  ["sep", "Average separation (yds)", (v) => num(v, 2), "Next Gen Stats"],
+  ["catch", "Catch rate", share, "Next Gen Stats"],
+  ["yacoe", "YAC over expected", (v) => (v > 0 ? "+" : "") + num(v, 2), "Next Gen Stats"],
+  ["adot", "Average depth of target", (v) => num(v, 1), "Next Gen Stats"],
+  ["airShare", "Share of team air yards", share, "Next Gen Stats"],
+];
+function openReport(id) {
+  const r = rowFor(id);
+  const p = P[id];
+  if (!r || !p) return;
+  const week = state.week;
+  const peers = byWeek[week].filter((x) => P[x.id]?.pos === p.pos);
+  const posRank = peers.filter((x) => x.p > r.p).length + 1;
+  const [, letter, cls] = gradeOf(r.p);
+  const g = gamesById[r.g] || {};
+  const o = parseOdds(state.odds[id]);
+  const valueLine = o != null ? (() => { const e = r.p - implied(o); const ev = r.p * decimal(o) - 1;
+    return `<div class="kv"><span>FanDuel ${fmtOdds(o)} implies</span><b>${pct(implied(o))}</b></div><div class="kv"><span>Edge · return per $1</span><b class="${e > 0 ? "hit" : "miss"}">${e > 0 ? "+" : ""}${(e * 100).toFixed(1)} pts · ${ev > 0 ? "+" : ""}${ev.toFixed(2)}</b></div>`; })()
+    : (isPlayed() ? "" : `<div class="kv"><span>FanDuel price</span><b class="sub">type it on the board</b></div>`);
+  const why = reasons(r, peers, week);
+  const metric = (label, key, fmt, note) => { const v = r[key]; const q = percentileRank(r, key, peers);
+    return `<div class="metric"><span>${label}</span><b>${v == null ? "–" : fmt(v)}</b><div class="pct"><i style="width:${Math.round(q * 100)}%"></i></div><small>${ord(Math.round(q * 100))} percentile of ${peers.length} ${p.pos}s this week${note ? " · " + note : ""}</small></div>`; };
+  const usage = [
+    ["Snap share", "snap", share], ["Red-zone share", "red", share], ["Goal-line share (inside 5)", "goal", share],
+    ["Goal-line carries / game", "gc", (v) => num(v, 2)], ["Goal-line targets / game", "gt", (v) => num(v, 2)],
+    ["End-zone targets / game", "ez", (v) => num(v, 2)], ["Target share", "tgt", share], ["Carry share", "car", share],
+    ["Expected TDs / game (xTD)", "xtd", (v) => num(v, 2)], ["Actual TDs / game", "rtd", (v) => num(v, 2)],
+  ].map(([l, k, f]) => metric(l, k, f)).join("");
+  const advPeers = Object.values(P).filter((x) => x.pos === p.pos);
+  const adv = ADV.filter(([k]) => p.adv?.[k] != null).map(([k, l, f, src]) => {
+    const vals = advPeers.map((x) => x.adv?.[k]).filter((v) => v != null);
+    const q = pctile(vals, p.adv[k]);
+    return `<div class="metric"><span>${l}</span><b>${f(p.adv[k])}</b><div class="pct"><i style="width:${Math.round(q * 100)}%"></i></div><small>${ord(Math.round(q * 100))} percentile of ${vals.length} ${p.pos}s · ${src}</small></div>`;
+  }).join("");
+  const log = p.log;
+  const tot = log.reduce((a, l) => l.map((v, i) => i >= 3 ? (a[i] || 0) + v : a[i]), []);
+  const logTable = log.length ? `<div class="panel scroll"><table><tr><th>Wk</th><th>Opp</th><th>Snap</th><th>Car</th><th>Tgt</th><th>RZ</th><th>In 5</th><th>EZ tgt</th><th>xTD</th><th>TD</th></tr>
+    ${log.map((l) => `<tr${l[0] === week ? ' style="background:var(--surface-2)"' : ""}><td>${l[0]}</td><td>${esc(l[1])}</td><td>${l[2] == null ? "–" : pct(l[2])}</td><td>${l[3]}</td><td>${l[4]}</td><td>${l[5]}</td><td>${l[6]}</td><td>${l[7]}</td><td>${num(l[8], 2)}</td><td class="${l[9] ? "hit" : "miss"}">${l[9]}</td></tr>`).join("")}
+    <tr><td><b>Total</b></td><td></td><td></td><td>${tot[3]}</td><td>${tot[4]}</td><td>${tot[5]}</td><td>${tot[6]}</td><td>${tot[7]}</td><td>${num(tot[8], 1)}</td><td><b>${tot[9]}</b></td></tr></table></div>` : `<p class="note">No games this season yet.</p>`;
+  $("report").innerHTML = `
+    <div class="rep-head"><div><h2 id="repName">${esc(p.name)}</h2><span class="sub">${esc(p.pos)} · ${esc(team(r.t))} ${r.h ? "vs" : "@"} ${esc(team(r.o))} · Week ${week}${g.day ? " · " + esc(kickoff(g)) : ""}</span></div></div>
+    <div class="panel gradebox">
+      <div class="grade g-${cls}" aria-label="Grade ${letter}">${letter}</div>
+      <div class="kv"><span>Chance to score</span><b>${pct(r.p, 1)}</b></div>
+      <div class="kv"><span>Fair price</span><b>${fair(r.p)}</b></div>
+      <div class="kv"><span>Rank among ${p.pos}s</span><b>${ord(posRank)} of ${peers.length}</b></div>
+      <div class="kv"><span>Expected TDs this game</span><b>${num(r.x, 2)}</b></div>
+      ${valueLine ? `<div style="grid-column:1/-1">${valueLine}</div>` : ""}
+      ${r.td != null ? `<div class="kv" style="grid-column:1/-1"><span>Result</span><b>${result(r)}</b></div>` : ""}
+    </div>
+    <div class="panel why"><h3 style="margin:0">Why ${letter}</h3><ul>${why.map((w) => `<li class="${w.cls}">${esc(w.text)}</li>`).join("")}</ul>
+      <p class="note">▲ pushes his chance up, ▼ pulls it down, compared with an average player-game. Ordered by how much each one moves the model. Grade scale: A+ 55%+, A 45%+, B+ 38%+, B 30%+, C+ 24%+, C 18%+, D 12%+, F under 12%.</p></div>
+    <h3>Opportunity (recent games, weighted)</h3>
+    <div class="panel mgrid">${usage}</div>
+    ${adv ? `<h3>Advanced stats (${D.season} season)</h3><div class="panel mgrid">${adv}</div>` : ""}
+    <h3>Game log</h3>${logTable}
+    <p class="note">RZ: carries and targets inside the 20. In 5: inside the 5. EZ tgt: passes thrown into the end zone. xTD: touchdowns an average player scores from those touches.</p>`;
+  $("drawer").hidden = false;
+  document.body.style.overflow = "hidden";
+  document.querySelector(".sheet").scrollTop = 0;
+  document.querySelector(".sheet").focus();
+}
+function closeReport() { $("drawer").hidden = true; document.body.style.overflow = ""; }
+// ---------- wiring ----------
+function renderAll() { renderBoard(); renderSlip(); renderGames(); renderResults(); }
+function show(view) {
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.view === view));
+  ["board", "games", "last", "report"].forEach((v) => { $("view-" + v).hidden = v !== view; });
+  if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
+}
+function boot() {
+  $("sub").textContent = `${D.season} season`;
+  $("foot").innerHTML = `Data from <a href="https://github.com/nflverse" style="color:inherit">nflverse</a>: play-by-play, schedules, Vegas lines, rosters, injury reports, snap counts, Next Gen Stats and Pro Football Reference advanced stats. Updated ${esc(D.updated)}. Not betting advice.`;
+  loadWeek(); renderWeekOptions(); renderAll(); renderReport();
+  $("weekFilter").addEventListener("change", (e) => { state.week = +e.target.value; loadWeek(); renderWeekOptions(); renderAll(); });
+  $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
+  $("filters").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.id === "edgeOnly") { state.edgeOnly = !state.edgeOnly; b.setAttribute("aria-pressed", state.edgeOnly); }
+    else if (b.dataset.pos) { state.pos = b.dataset.pos; document.querySelectorAll("[data-pos]").forEach((c) => c.setAttribute("aria-pressed", c === b)); }
+    renderBoard();
+  });
+  $("gameFilter").addEventListener("change", (e) => { state.game = e.target.value; renderBoard(); });
+  $("board").addEventListener("change", (e) => {
+    const id = e.target.dataset.odds; if (!id) return;
+    const o = parseOdds(e.target.value);
+    if (o == null) delete state.odds[id]; else state.odds[id] = fmtOdds(o);
+    saveOdds(); renderBoard(); renderSlip();
+  });
+  const toggle = (id) => { state.slip = state.slip.includes(id) ? state.slip.filter((x) => x !== id) : [...state.slip, id]; saveSlip(); renderBoard(); renderSlip(); };
+  document.addEventListener("click", (e) => {
+    const add = e.target.closest("[data-add]");
+    if (add) { toggle(add.dataset.add); return; }
+    if (e.target.closest("input, select, label")) return;
+    const open = e.target.closest("[data-open]");
+    if (open) { openReport(open.dataset.open); return; }
+    if (e.target.closest("[data-close]")) closeReport();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("drawer").hidden) closeReport(); });
+  $("slip").addEventListener("click", (e) => {
+    const r = e.target.closest("[data-remove]"); if (r) toggle(r.dataset.remove);
+    if (e.target.id === "clearSlip") { state.slip = []; state.slipOdds = ""; saveSlip(); renderBoard(); renderSlip(); }
+  });
+  $("slip").addEventListener("change", (e) => { if (e.target.id === "slipOdds") { const o = parseOdds(e.target.value); state.slipOdds = o == null ? "" : fmtOdds(o); renderSlip(); } });
+  const start = location.hash.slice(1);
+  show(["board", "games", "last", "report"].includes(start) ? start : "board");
+  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["board", "games", "last", "report"].includes(v)) show(v); });
+}
+boot();
+}

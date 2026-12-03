@@ -1,0 +1,231 @@
+import numpy as np
+import pandas as pd
+from src.tdmodel.download import DATA, RAW, ZONE_NAMES, loadSeasons, loadGames, currentSeason
+# builds one row per player per game with pregame features only, plus one row per player for every game left this season
+# every usage feature is recency weighted over the player's previous games (carried across seasons), so a row never sees its own game
+POSITIONS = {"QB": "QB", "RB": "RB", "FB": "RB", "HB": "RB", "WR": "WR", "TE": "TE"}
+HALFLIVES = [4, 8, 16]
+DEF_HALFLIFE = 10
+TEAM_HALFLIFE = 8
+RED = ["z2", "z5", "z10", "z20"]
+# what is averaged over each player's previous games
+USAGE = ["carries", "targets", "redCarries", "redTargets", "goalCarries", "goalTargets", "xRush", "xRec", "xTD", "tds",
+         "airYards", "xShare", "redShare", "goalShare", "targetShare", "carryShare", "dropbacks", "teamXTD", "endZone", "endZoneShare", "snapPct"]
+def zoneRates():
+    # touchdown rate by zone and play kind, pooled over every season (a field-position base rate, not a player skill)
+    rates = loadSeasons("zone_rates").groupby(["kind", "zone"])[["opps", "tds"]].sum()
+    return (rates["tds"] / rates["opps"]).to_dict()
+def gameTable():
+    games = loadGames()
+    games = games[games["season"] >= 2012].copy()
+    # implied points from the Vegas line: spread_line is how many points the home team is favored by
+    games["homeImplied"] = (games["total_line"] + games["spread_line"]) / 2
+    games["awayImplied"] = (games["total_line"] - games["spread_line"]) / 2
+    rows = []
+    for side, other in (("home", "away"), ("away", "home")):
+        part = games[["game_id", "season", "week", "game_type", "gameday", "gametime", "roof", "total_line", "spread_line", "temp", "wind"]].copy()
+        part["team"] = games[side + "_team"]
+        part["opp"] = games[other + "_team"]
+        part["home"] = int(side == "home")
+        part["implied"] = games[side + "Implied"]
+        part["oppImplied"] = games[other + "Implied"]
+        part["pointsFor"] = games[side + "_score"]
+        part["spread"] = games["spread_line"] * (1 if side == "home" else -1)
+        rows.append(part)
+    table = pd.concat(rows, ignore_index=True)
+    table["played"] = table["pointsFor"].notna()
+    table["date"] = pd.to_datetime(table["gameday"])
+    # indoors there is no weather
+    indoor = table["roof"].isin(["dome", "closed"])
+    table.loc[indoor, "wind"] = 0
+    table.loc[indoor, "temp"] = 70
+    return table
+def estimateLines(games):
+    # weeks without a Vegas line yet: estimate each team's points from its implied points this season
+    # and the implied points its opponent's defense has allowed, so future weeks still reflect who is good
+    games = games.copy()
+    games["lineEstimated"] = games["implied"].isna()
+    season = games["season"].max()
+    current = games[(games["season"] == season) & games["implied"].notna()]
+    offense = current.groupby("team")["implied"].mean()
+    allows = current.groupby("opp")["implied"].mean()
+    league = current["implied"].mean() if len(current) else 22.0
+    miss = games["implied"].isna() & (games["season"] == season)
+    est = (games.loc[miss, "team"].map(offense).fillna(league) + games.loc[miss, "opp"].map(allows).fillna(league)) / 2
+    estOpp = (games.loc[miss, "opp"].map(offense).fillna(league) + games.loc[miss, "team"].map(allows).fillna(league)) / 2
+    home = games.loc[miss, "home"] * 0.8 - (1 - games.loc[miss, "home"]) * 0.8
+    games.loc[miss, "implied"] = est + home
+    games.loc[miss, "oppImplied"] = estOpp - home
+    games.loc[miss, "spread"] = games.loc[miss, "implied"] - games.loc[miss, "oppImplied"]
+    games.loc[miss, "total_line"] = games.loc[miss, "implied"] + games.loc[miss, "oppImplied"]
+    return games
+def positions():
+    players = pd.read_csv(RAW + "players.csv")
+    players["pos"] = players["position"].map(POSITIONS)
+    return players.set_index("gsis_id")
+def snapShares():
+    pos = positions()
+    pfr = pos["pfr_id"].dropna()
+    toGsis = pd.Series(pfr.index, index=pfr.values)
+    toGsis = toGsis[~toGsis.index.duplicated()]
+    snaps = loadSeasons("snaps")
+    snaps["playerId"] = snaps["pfr_player_id"].map(toGsis)
+    return snaps.dropna(subset=["playerId"]).groupby(["game_id", "playerId"])["offense_pct"].max().rename("snapPct")
+def playerGames():
+    df = loadSeasons("player_games").drop(columns=["c_air"], errors="ignore")
+    rates = zoneRates()
+    df["carries"] = df[["c_" + z for z in ZONE_NAMES]].sum(axis=1)
+    df["targets"] = df[["t_" + z for z in ZONE_NAMES]].sum(axis=1)
+    df["redCarries"] = df[["c_" + z for z in RED]].sum(axis=1)
+    df["redTargets"] = df[["t_" + z for z in RED]].sum(axis=1)
+    df["goalCarries"] = df["c_z2"] + df["c_z5"]
+    df["goalTargets"] = df["t_z2"] + df["t_z5"]
+    df["endZone"] = df["t_ez"].fillna(0)
+    df["xRush"] = sum(df["c_" + z] * rates[("c", z)] for z in ZONE_NAMES)
+    df["xRec"] = sum(df["t_" + z] * rates[("t", z)] for z in ZONE_NAMES)
+    df["xTD"] = df["xRush"] + df["xRec"]
+    df["airYards"] = df["t_air"]
+    pos = positions()
+    df["pos"] = df["playerId"].map(pos["pos"])
+    # QBs count only when they dropped back or ran; everyone else needs a carry or a target
+    df = df[df["pos"].notna()]
+    df = df[(df["carries"] + df["targets"] > 0) | ((df["pos"] == "QB") & (df["dropbacks"] > 0))]
+    team = df.groupby(["game_id", "team"])[["xTD", "redCarries", "redTargets", "goalCarries", "goalTargets", "targets", "carries", "tds", "endZone"]].sum()
+    team.columns = ["teamXTD", "teamRedC", "teamRedT", "teamGoalC", "teamGoalT", "teamTargets", "teamCarries", "teamTDs", "teamEndZone"]
+    df = df.join(team, on=["game_id", "team"])
+    share = lambda a, b: a / b.replace(0, np.nan)
+    df["xShare"] = share(df["xTD"], df["teamXTD"])
+    df["redShare"] = share(df["redCarries"] + df["redTargets"], df["teamRedC"] + df["teamRedT"])
+    df["goalShare"] = share(df["goalCarries"] + df["goalTargets"], df["teamGoalC"] + df["teamGoalT"])
+    df["targetShare"] = share(df["targets"], df["teamTargets"])
+    df["carryShare"] = share(df["carries"], df["teamCarries"])
+    df["endZoneShare"] = share(df["endZone"], df["teamEndZone"])
+    df = df.fillna({c: 0 for c in ["xShare", "redShare", "goalShare", "targetShare", "carryShare", "endZoneShare"]})
+    df = df.join(snapShares(), on=["game_id", "playerId"])
+    return df
+def recency(sched, columns, halflife):
+    # recency-weighted average of each team's earlier games; unplayed games carry the latest value forward
+    sched = sched.sort_values(["team", "date"])
+    out = sched[["game_id", "team"]].copy()
+    for c in columns:
+        out[c] = sched.groupby("team")[c].transform(lambda s: s.ewm(halflife=halflife, ignore_na=True).mean().shift(1))
+    out[columns] = out.groupby("team")[columns].ffill()
+    return out
+def teamState(games):
+    # offense: pace, red-zone trips and touchdown rate; defense: the same allowed, plus EPA per run and per pass allowed
+    tg = loadSeasons("team_games")
+    sched = games[["game_id", "team", "opp", "date"]]
+    off = sched.merge(tg.drop(columns="opp"), on=["game_id", "team"], how="left")
+    off = recency(off, ["plays", "rzTrips", "rzTDs", "rushEPA", "passEPA", "rushPlays", "passPlays"], TEAM_HALFLIFE)
+    off["teamRzRate"] = off["rzTDs"] / off["rzTrips"]
+    off["teamPassRate"] = off["passPlays"] / off["plays"]
+    off = off.rename(columns={"plays": "teamPlays", "rzTrips": "teamRzTrips"})[["game_id", "team", "teamPlays", "teamRzTrips", "teamRzRate", "teamPassRate"]]
+    allowed = tg.drop(columns="team").rename(columns={"opp": "team"})
+    de = sched.merge(allowed, on=["game_id", "team"], how="left")
+    de = recency(de, ["rzTrips", "rzTDs", "rushEPA", "passEPA", "rushPlays", "passPlays"], DEF_HALFLIFE)
+    de["oppRzRate"] = de["rzTDs"] / de["rzTrips"]
+    de["oppRzTrips"] = de["rzTrips"]
+    de["oppRushEPA"] = de["rushEPA"] / de["rushPlays"]
+    de["oppPassEPA"] = de["passEPA"] / de["passPlays"]
+    de = de.rename(columns={"team": "opp"})[["game_id", "opp", "oppRzRate", "oppRzTrips", "oppRushEPA", "oppPassEPA"]]
+    return off, de
+def defenseState(df, games):
+    # touchdowns and xTD each defense allowed per game to each position, recency weighted over its previous games
+    allowed = df.groupby(["game_id", "opp", "pos"])[["tds", "xTD"]].sum().unstack("pos", fill_value=0)
+    allowed.columns = [f"{a}_{p}" for a, p in allowed.columns]
+    allowed = allowed.reset_index().rename(columns={"opp": "team"})
+    sched = games[["game_id", "team", "date"]]
+    allowed = sched.merge(allowed, on=["game_id", "team"], how="left")
+    value = [c for c in allowed.columns if c.split("_")[0] in ("tds", "xTD")]
+    out = recency(allowed, value, DEF_HALFLIFE)
+    return out.rename(columns={c: "def_" + c for c in value})
+def upcomingPlayers(df, games):
+    # who gets a row for each game left this season: on the latest weekly roster, active, a skill position,
+    # with a carry, target or dropback in one of his team's last four games, and not ruled out for next week
+    season = currentSeason()
+    upcoming = games[(~games["played"]) & (games["season"] == season)]
+    if upcoming.empty:
+        return pd.DataFrame(), None
+    week = int(upcoming["week"].min())
+    recent = df[df["season"] == season]
+    lastGames = games[games["played"] & (games["season"] == season)].sort_values("date").groupby("team").tail(4)
+    recent = recent.merge(lastGames[["game_id", "team"]], on=["game_id", "team"])
+    pool = recent.groupby("playerId").agg(name=("name", "last"), team=("team", "last"), pos=("pos", "last")).reset_index()
+    status = {}
+    try:
+        rosters = pd.read_csv(RAW + "weekly_rosters.csv")
+        rosters = rosters[rosters["week"] == rosters["week"].max()]
+        r = rosters.set_index("gsis_id")
+        r = r[~r.index.duplicated(keep="last")]
+        pool["team"] = pool["playerId"].map(r["team"]).fillna(pool["team"])
+        pool = pool[pool["playerId"].map(r["status"]).fillna("ACT") == "ACT"]
+        pool["fullName"] = pool["playerId"].map(r["full_name"])
+    except (pd.errors.EmptyDataError, KeyError):
+        pass
+    try:
+        injuries = pd.read_csv(RAW + "injuries.csv")
+        injuries = injuries[injuries["week"] == week]
+        status = injuries.drop_duplicates("gsis_id", keep="last").set_index("gsis_id")["report_status"].to_dict()
+    except (pd.errors.EmptyDataError, KeyError):
+        pass
+    rows = upcoming.merge(pool, on="team")
+    nextWeek = rows["week"] == week
+    rows.loc[nextWeek, "injury"] = rows.loc[nextWeek, "playerId"].map(status)
+    rows = rows[rows["injury"] != "Out"]
+    return rows, week
+def buildFeatures():
+    games = gameTable()
+    df = playerGames()
+    meta = games[["game_id", "team", "date", "home", "implied", "oppImplied", "spread", "total_line", "roof", "game_type", "temp", "wind"]]
+    df = df.merge(meta, on=["game_id", "team"], how="left")
+    df["upcoming"] = False
+    games = estimateLines(games)
+    meta = games[["game_id", "team", "date", "home", "implied", "oppImplied", "spread", "total_line", "roof", "game_type", "temp", "wind", "lineEstimated"]]
+    nextRows, week = upcomingPlayers(df, games)
+    if len(nextRows):
+        nextRows = nextRows.assign(upcoming=True)
+        df = pd.concat([df, nextRows[["game_id", "team", "opp", "playerId", "name", "pos", "season", "week", "date", "home", "implied", "oppImplied",
+                                      "spread", "total_line", "roof", "game_type", "temp", "wind", "lineEstimated", "upcoming", "injury", "fullName"]]], ignore_index=True)
+    df = df.sort_values(["playerId", "date"]).reset_index(drop=True)
+    # each upcoming game reads the player's state after his last played game, so future weeks share the same usage averages
+    df["anchor"] = (~df["upcoming"]).astype(int).groupby(df["playerId"]).cumsum()
+    played = df[~df["upcoming"]]
+    grouped = played.groupby("playerId")
+    new = {"priorGames": grouped.cumcount()}
+    for h in HALFLIVES:
+        for c in USAGE:
+            new[f"{c}{h}"] = grouped[c].transform(lambda s: s.ewm(halflife=h, ignore_na=True).mean())
+    seasonGroup = played.groupby(["playerId", "season"])
+    new["seasonTDs"] = seasonGroup["tds"].cumsum()
+    new["seasonGames"] = seasonGroup.cumcount() + 1
+    after = pd.DataFrame(new, index=played.index)
+    after["priorGames"] += 1
+    after[["playerId", "anchor", "season"]] = played[["playerId", "anchor", "season"]]
+    # a row's features are the state after the player's previous game: anchor - 1 for played rows, anchor for upcoming rows
+    key = df[["playerId", "anchor"]].copy()
+    key["anchor"] = np.where(df["upcoming"], df["anchor"], df["anchor"] - 1)
+    state = key.merge(after, on=["playerId", "anchor"], how="left", suffixes=("", "_s"))
+    state.index = df.index
+    for c in after.columns:
+        if c not in ("playerId", "anchor", "season"):
+            df[c] = state[c]
+    # season-to-date numbers reset when the season turns over
+    newSeason = state["season"] != df["season"]
+    df.loc[newSeason, ["seasonTDs", "seasonGames"]] = 0
+    df[["priorGames", "seasonTDs", "seasonGames"]] = df[["priorGames", "seasonTDs", "seasonGames"]].fillna(0)
+    defense = defenseState(df[~df["upcoming"]], games).rename(columns={"team": "opp"})
+    df = df.merge(defense, on=["game_id", "opp"], how="left")
+    for p in ("QB", "RB", "WR", "TE"):
+        mask = df["pos"] == p
+        df.loc[mask, "oppTDsAllowed"] = df.loc[mask, f"def_tds_{p}"]
+        df.loc[mask, "oppXTDAllowed"] = df.loc[mask, f"def_xTD_{p}"]
+    df = df.drop(columns=[c for c in df.columns if c.startswith("def_")])
+    off, de = teamState(games)
+    df = df.merge(off, on=["game_id", "team"], how="left").merge(de, on=["game_id", "opp"], how="left")
+    df["anyTD"] = (df["tds"] > 0).astype(float).where(~df["upcoming"])
+    df = df.copy()
+    df.to_csv(DATA + "features.csv", index=False)
+    print(f"Features: {len(df)} player games, {int(df['upcoming'].sum())} upcoming rows from week {week}")
+    return df
+if __name__ == "__main__":
+    buildFeatures()

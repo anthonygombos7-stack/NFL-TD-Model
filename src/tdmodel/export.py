@@ -1,0 +1,129 @@
+import json
+import datetime
+import numpy as np
+import pandas as pd
+from src.tdmodel.download import DATA, RAW
+# writes webapp/data.js: a prediction for every player in every game this season (past weeks with results, the next week live,
+# later weeks as an early look), each player's game log and advanced stats for the reports, and the backtest report
+OUTPUT = "webapp/data.js"
+TEAM_NAMES = {
+    "ARI": "Cardinals", "ATL": "Falcons", "BAL": "Ravens", "BUF": "Bills", "CAR": "Panthers", "CHI": "Bears", "CIN": "Bengals",
+    "CLE": "Browns", "DAL": "Cowboys", "DEN": "Broncos", "DET": "Lions", "GB": "Packers", "HOU": "Texans", "IND": "Colts",
+    "JAX": "Jaguars", "KC": "Chiefs", "LA": "Rams", "LAC": "Chargers", "LV": "Raiders", "MIA": "Dolphins", "MIN": "Vikings",
+    "NE": "Patriots", "NO": "Saints", "NYG": "Giants", "NYJ": "Jets", "PHI": "Eagles", "PIT": "Steelers", "SEA": "Seahawks",
+    "SF": "49ers", "TB": "Buccaneers", "TEN": "Titans", "WAS": "Commanders",
+}
+# per-prediction numbers the report shows, all as of before that game (recency weighted over the last few games)
+METRICS = {"snap": "snapPct", "red": "redShare", "goal": "goalShare", "ez": "endZone", "ezs": "endZoneShare", "tgt": "targetShare",
+           "car": "carryShare", "xtd": "xTD", "rtd": "tds", "gc": "goalCarries", "gt": "goalTargets"}
+def clean(value):
+    if isinstance(value, dict):
+        return {k: clean(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [clean(v) for v in value]
+    if isinstance(value, (float, np.floating)):
+        return None if np.isnan(value) else round(float(value), 3)
+    if isinstance(value, (np.integer, np.bool_)):
+        return value.item()
+    return value
+def text(value):
+    return None if pd.isna(value) else str(value)
+def advanced(season):
+    # season-long Next Gen Stats and Pro Football Reference numbers for each player, when published
+    out = {}
+    def add(pid, key, value):
+        if pd.notna(pid) and pd.notna(value):
+            out.setdefault(pid, {})[key] = value
+    try:
+        rush = pd.read_csv(RAW + "ngs_rushing.csv")
+        rush = rush[rush["week"] == 0]
+        for _, r in rush.iterrows():
+            add(r["player_gsis_id"], "ryoe", r["rush_yards_over_expected_per_att"])
+            add(r["player_gsis_id"], "box8", r["percent_attempts_gte_eight_defenders"] / 100)
+            add(r["player_gsis_id"], "eff", r["efficiency"])
+        rec = pd.read_csv(RAW + "ngs_receiving.csv")
+        rec = rec[rec["week"] == 0]
+        for _, r in rec.iterrows():
+            add(r["player_gsis_id"], "sep", r["avg_separation"])
+            add(r["player_gsis_id"], "catch", r["catch_percentage"] / 100)
+            add(r["player_gsis_id"], "yacoe", r["avg_yac_above_expectation"])
+            add(r["player_gsis_id"], "airShare", r["percent_share_of_intended_air_yards"] / 100)
+            add(r["player_gsis_id"], "adot", r["avg_intended_air_yards"])
+    except (FileNotFoundError, pd.errors.EmptyDataError, KeyError):
+        pass
+    try:
+        players = pd.read_csv(RAW + "players.csv").dropna(subset=["pfr_id"]).drop_duplicates("pfr_id").set_index("pfr_id")["gsis_id"]
+        rush = pd.read_csv(RAW + "pfr_rush.csv")
+        g = rush.groupby("pfr_player_id").agg(car=("carries", "sum"), yac=("rushing_yards_after_contact", "sum"), bt=("rushing_broken_tackles", "sum"))
+        for pfr, r in g.iterrows():
+            if r["car"] >= 10:
+                add(players.get(pfr), "yacAtt", r["yac"] / r["car"])
+                add(players.get(pfr), "btRate", r["bt"] / r["car"])
+        rec = pd.read_csv(RAW + "pfr_rec.csv")
+        g = rec.groupby("pfr_player_id").agg(drops=("receiving_drop", "sum"), dropPct=("receiving_drop_pct", "mean"))
+        for pfr, r in g.iterrows():
+            add(players.get(pfr), "drops", r["drops"])
+    except (FileNotFoundError, pd.errors.EmptyDataError, KeyError):
+        pass
+    return out
+def exportSite():
+    with open(DATA + "model_report.json") as f:
+        report = json.load(f)
+    pred = pd.read_csv(DATA + "season_predictions.csv", low_memory=False)
+    games = pd.read_csv(RAW + "games.csv")
+    h = report["chosen"]["halflife"]
+    season = int(pred["season"].max())
+    upcoming = pred[pred["upcoming"] == True]
+    nextWeek = int(upcoming["week"].min()) if len(upcoming) else None
+    # games for every week of the season
+    sched = games[(games["season"] == season)].sort_values(["week", "gameday", "gametime"])
+    lines = pred.drop_duplicates(["game_id", "team"]).set_index(["game_id", "team"])[["implied", "lineEstimated"]]
+    gameList = []
+    for _, g in sched.iterrows():
+        imp = lambda t: lines["implied"].get((g["game_id"], t), np.nan)
+        est = bool(lines["lineEstimated"].get((g["game_id"], g["home_team"]), False) == True)
+        gameList.append({"id": g["game_id"], "week": int(g["week"]), "type": g["game_type"], "away": g["away_team"], "home": g["home_team"],
+                         "day": text(g["gameday"]), "time": text(g["gametime"]), "spread": g["spread_line"], "total": g["total_line"],
+                         "awayImplied": imp(g["away_team"]), "homeImplied": imp(g["home_team"]), "estimated": est,
+                         "awayScore": g["away_score"], "homeScore": g["home_score"], "roof": text(g["roof"])})
+    driverCols = [c for c in pred.columns if c.startswith("drv_")]
+    rows = []
+    for _, r in pred.sort_values(["week", "prob"], ascending=[True, False]).iterrows():
+        row = {"w": int(r["week"]), "id": r["playerId"], "g": r["game_id"], "t": r["team"], "o": r["opp"], "h": int(r["home"]),
+               "p": r["prob"], "x": r["expected"], "imp": r["implied"], "inj": text(r.get("injury")),
+               "td": None if pd.isna(r["tds"]) or r["upcoming"] == True else r["tds"],
+               "stds": r["seasonTDs"], "sg": r["seasonGames"],
+               "oppTD": r["oppTDsAllowed"], "oppRz": r["oppRzRate"], "oppRush": r["oppRushEPA"], "oppPass": r["oppPassEPA"],
+               "teamRz": r["teamRzRate"], "teamTrips": r["teamRzTrips"],
+               "d": {c[4:]: r[c] for c in driverCols}}
+        for k, c in METRICS.items():
+            row[k] = r[f"{c}{h}"]
+        rows.append(row)
+    # player directory: names, positions and this season's game log
+    feats = pd.read_csv(DATA + "features.csv", low_memory=False)
+    feats = feats[(feats["season"] == season) & (feats["upcoming"] == False)].sort_values("week")
+    names = pred.drop_duplicates("playerId", keep="last").set_index("playerId")
+    display = pd.read_csv(RAW + "players.csv").drop_duplicates("gsis_id").set_index("gsis_id")["display_name"]
+    adv = advanced(season)
+    players = {}
+    for pid, n in names.iterrows():
+        log = feats[feats["playerId"] == pid]
+        players[pid] = {"name": text(n.get("fullName")) or text(display.get(pid)) or n["name"], "short": n["name"], "pos": n["pos"], "team": n["team"], "adv": adv.get(pid, {}),
+                        "log": [[int(g["week"]), g["opp"], g["snapPct"], int(g["carries"]), int(g["targets"]), int(g["redCarries"] + g["redTargets"]),
+                                 int(g["goalCarries"] + g["goalTargets"]), int(g["endZone"]), g["xTD"], int(g["tds"])] for _, g in log.iterrows()]}
+    weeks = []
+    for w, g in pred.groupby("week"):
+        status = "played" if (g["upcoming"] != True).all() else ("next" if w == nextWeek else "future")
+        item = {"week": int(w), "status": status}
+        if status == "played":
+            top = g.nlargest(10, "prob")
+            item.update({"topPredicted": top["prob"].mean(), "topHits": int((top["tds"] > 0).sum()),
+                         "predicted": g["prob"].sum(), "scorers": int((g["tds"] > 0).sum())})
+        weeks.append(item)
+    data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
+            "teamNames": TEAM_NAMES, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
+    with open(OUTPUT, "w") as f:
+        f.write("window.TD_DATA = " + json.dumps(clean(data), separators=(",", ":")) + ";\n")
+    print(f"Exported {len(rows)} predictions, {len(players)} players, weeks {weeks[0]['week']}-{weeks[-1]['week']}")
+if __name__ == "__main__":
+    exportSite()
