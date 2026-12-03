@@ -5,7 +5,9 @@ import datetime
 import requests
 import pandas as pd
 from src.tdmodel.download import RAW
-# live FanDuel anytime touchdown prices from The Odds API (the-odds-api.com), matched to the model's players
+# live anytime touchdown prices from The Odds API (the-odds-api.com): FanDuel plus every other US sportsbook, matched to
+# the model's players. Asking for all US books costs the same 1 credit per game as FanDuel alone (credits count markets x
+# regions, not books), which gives a market consensus, the best price and line movement for free.
 # needs the ODDS_API_KEY secret. Each game costs 1 credit per refresh (one market, one region, FanDuel only), so the
 # refresh interval is set by ODDS_REFRESH_HOURS (default 24, which fits the free 500-credit plan; 1 needs a paid plan).
 # Between refreshes the previous prices are reused from the live site's odds.json, so hourly site updates cost nothing.
@@ -38,7 +40,7 @@ def previous():
         with open(OUTPUT) as f:
             return json.load(f)
     return None
-def fetchFanDuel(key, days=8):
+def fetchBooks(key, days=8):
     now = datetime.datetime.now(datetime.timezone.utc)
     events = requests.get(f"{API}/events", params={"apiKey": key}, timeout=60)
     events.raise_for_status()
@@ -49,7 +51,7 @@ def fetchFanDuel(key, days=8):
         if not (now < start < now + datetime.timedelta(days=days)):
             continue
         r = requests.get(f"{API}/events/{ev['id']}/odds", params={"apiKey": key, "regions": "us", "markets": MARKET,
-                                                                     "bookmakers": "fanduel", "oddsFormat": "american"}, timeout=60)
+                                                                     "oddsFormat": "american"}, timeout=60)
         remaining = r.headers.get("x-requests-remaining", remaining)
         if r.status_code in (401, 429):
             print("  odds stopped:", r.status_code, r.text[:200])
@@ -66,7 +68,8 @@ def fetchFanDuel(key, days=8):
                     player = o.get("description") or o.get("name")
                     if not player or str(o.get("name", "")).lower() == "no":
                         continue
-                    prices.append({"player": player, "price": o.get("price"), "home": home, "away": away, "updated": market.get("last_update")})
+                    prices.append({"player": player, "price": o.get("price"), "book": book.get("key"), "bookName": book.get("title"),
+                                   "home": home, "away": away, "updated": market.get("last_update")})
     return prices, remaining
 def updateOdds():
     key = os.environ.get("ODDS_API_KEY", "").strip()
@@ -75,7 +78,7 @@ def updateOdds():
     if not key:
         print("Odds: no ODDS_API_KEY set, FanDuel prices are typed in by hand")
         return old
-    if old and old.get("fetched"):
+    if old and old.get("fetched") and old.get("version") == 2:
         age = datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(old["fetched"])
         if age < datetime.timedelta(hours=hours) - datetime.timedelta(minutes=10):
             print(f"Odds: reusing FanDuel prices from {old['fetched']} (refresh every {hours:g}h)")
@@ -83,21 +86,53 @@ def updateOdds():
                 json.dump(old, f)
             return old
     try:
-        prices, remaining = fetchFanDuel(key)
+        prices, remaining = fetchBooks(key)
     except requests.RequestException as error:
         print("Odds: fetch failed, keeping previous prices", error)
         return old
-    data = {"fetched": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "remaining": remaining, "prices": prices}
+    fetched = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    data = {"version": 2, "fetched": fetched, "remaining": remaining, "prices": prices,
+            "history": addHistory(old.get("history", {}) if old else {}, prices, fetched)}
     with open(OUTPUT, "w") as f:
         json.dump(data, f)
-    print(f"Odds: {len(prices)} FanDuel anytime TD prices, {remaining} credits left")
+    books = len({p["book"] for p in prices})
+    print(f"Odds: {len(prices)} anytime TD prices from {books} books ({sum(p['book'] == 'fanduel' for p in prices)} FanDuel), {remaining} credits left")
     return data
+def implied(price):
+    price = float(price)
+    return 100 / (price + 100) if price > 0 else -price / (-price + 100)
+def summarise(rows):
+    # one player's prices across books: FanDuel's, the market median chance of the other books (book margin included),
+    # and the best price on offer
+    fd = rows.loc[rows["book"] == "fanduel", "price"]
+    others = rows[rows["book"] != "fanduel"]
+    best = rows.loc[rows["price"].astype(float).idxmax()]
+    return {"fd": int(fd.iloc[0]) if len(fd) else None,
+            "mkt": float(others["price"].map(implied).median()) if len(others) else None,
+            "n": int(rows["book"].nunique()),
+            "best": [int(best["price"]), str(best.get("bookName") or best["book"])]}
+def addHistory(history, prices, fetched, keep=30):
+    # each refresh adds FanDuel's price and the market chance per player, so the site can show how prices moved
+    table = pd.DataFrame(prices)
+    if table.empty:
+        return history
+    table["key"] = table["away"].astype(str) + "@" + table["home"].astype(str) + "|" + table["player"].map(normName)
+    for key, rows in table.groupby("key"):
+        sm = summarise(rows)
+        history.setdefault(key, []).append([fetched, sm["fd"], None if sm["mkt"] is None else round(sm["mkt"], 4)])
+        history[key] = history[key][-keep:]
+    # drop players whose games are no longer listed
+    live = set(table["key"])
+    return {k: v for k, v in history.items() if k in live}
 def matchOdds(pred, odds):
-    # attach a FanDuel price to each prediction row by team + normalised name (falls back to last name + first initial)
+    # attach prices to each upcoming prediction row by matchup + normalised name (falls back to last name + first initial)
     if not odds or not odds.get("prices"):
         return {}
     table = pd.DataFrame(odds["prices"])
+    if "book" not in table.columns:
+        table["book"] = "fanduel"
     table["key"] = table["player"].map(normName)
+    history = odds.get("history", {})
     out = {}
     rows = pred[pred["upcoming"] == True]
     for _, r in rows.iterrows():
@@ -111,8 +146,15 @@ def matchOdds(pred, odds):
             parts = full.split()
             if len(parts) >= 2:
                 hit = g[g["key"].map(lambda k: k.split()[-1:] == parts[-1:] and k[:1] == parts[0][:1])]
-        if len(hit) == 1 or (len(hit) > 1 and hit["price"].nunique() == 1):
-            out[(r["game_id"], r["playerId"])] = int(hit["price"].iloc[0])
+        if hit.empty or hit["key"].nunique() > 1:
+            continue
+        sm = summarise(hit)
+        first = hit.iloc[0]
+        hist = history.get(f"{first['away']}@{first['home']}|{first['key']}", [])
+        if len(hist) > 1:
+            sm["open"] = hist[0][1:]
+            sm["openAt"] = hist[0][0]
+        out[(r["game_id"], r["playerId"])] = sm
     return out
 if __name__ == "__main__":
     updateOdds()

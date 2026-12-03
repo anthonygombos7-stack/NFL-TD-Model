@@ -108,7 +108,7 @@ def exportSite():
     for _, r in pred[keep].sort_values(["week", "prob"], ascending=[True, False]).iterrows():
         row = {"w": int(r["week"]), "id": r["playerId"], "g": r["game_id"], "t": r["team"], "o": r["opp"], "h": int(r["home"]),
                "p": r["prob"], "x": r["expected"], "imp": r["implied"], "inj": text(r.get("injury")),
-               "fd": fanduel.get((r["game_id"], r["playerId"])),
+               **({"fd": (m := fanduel.get((r["game_id"], r["playerId"]), {})).get("fd"), "mk": m} if fanduel.get((r["game_id"], r["playerId"])) else {}),
                "td": None if pd.isna(r["tds"]) or r["upcoming"] == True else r["tds"],
                "stds": r["seasonTDs"], "sg": r["seasonGames"],
                "oppTD": r["oppTDsAllowed"], "oppRz": r["oppRzRate"], "vac": r["vacPos"], "ret": bool(r.get("returning") == True),
@@ -157,7 +157,8 @@ def exportSite():
         weeks.append(item)
     data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
             "teamNames": TEAM_NAMES, "missing": missing,
-            "odds": {"fetched": odds.get("fetched"), "remaining": odds.get("remaining"), "matched": len(fanduel)} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
+            "odds": {"fetched": odds.get("fetched"), "remaining": odds.get("remaining"), "matched": sum(v.get("fd") is not None for v in fanduel.values()),
+                     "books": len({p.get("book", "fanduel") for p in odds.get("prices", [])})} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
     with open(OUTPUT, "w") as f:
         f.write("window.TD_DATA = " + json.dumps(clean(data), separators=(",", ":")) + ";\n")
     print(f"Exported {len(rows)} predictions, {len(players)} players, weeks {weeks[0]['week']}-{weeks[-1]['week']}")

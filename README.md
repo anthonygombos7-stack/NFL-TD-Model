@@ -59,4 +59,9 @@ FanDuel has no public API, so prices come from [The Odds API](https://the-odds-a
 
 Prices show in green on the board and feed the edge, "Best edges" sort, player report and parlay slip. A price you type always overrides FanDuel's.
 
+Every US sportsbook's anytime TD price comes back in the same request at no extra credit cost (credits count markets × regions, not books), so the site also shows:
+- **market**: the median chance across the other books, and a **FD beats market** tag (and filter) when FanDuel's price is at least 2 points longer
+- **best price** and which book has it
+- **line movement** since the price was first seen: **▲ money in** when the market chance rises 3+ points, **▼ drifting** when it falls
+
 Not betting advice.

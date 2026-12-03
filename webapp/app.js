@@ -58,6 +58,17 @@ const gradeOf = (p) => GRADES.find(([t]) => p >= t);
 // FanDuel price for a row: one you typed wins, otherwise the live price pulled from FanDuel (via The Odds API)
 const priceOf = (r) => parseOdds(state.odds[r.id]) ?? (r && r.fd != null ? r.fd : null);
 const isLive = (r) => state.odds[r.id] == null && r.fd != null;
+// market read from every US book: is FanDuel longer than the rest (value), and which way prices have moved since first seen
+const fdVsMkt = (r) => r.mk && r.mk.fd != null && r.mk.mkt != null && r.mk.n >= 3 ? r.mk.mkt - implied(r.mk.fd) : null;
+const moveOf = (r) => { if (!r.mk || !r.mk.open) return null; const [fd0, m0] = r.mk.open;
+  const now = r.mk.mkt ?? (r.mk.fd != null ? implied(r.mk.fd) : null), then = m0 ?? (fd0 != null ? implied(fd0) : null);
+  return now == null || then == null ? null : now - then; };
+function marketTags(r) {
+  const gap = fdVsMkt(r), mv = moveOf(r), out = [];
+  if (gap != null && gap >= 0.02) out.push(`<span class="boost" title="FanDuel's price is longer than the other books' median">FD beats market</span>`);
+  if (mv != null && Math.abs(mv) >= 0.03) out.push(`<span class="${mv > 0 ? "steam" : "drift"}" title="Market chance ${mv > 0 ? "up" : "down"} ${Math.abs(mv * 100).toFixed(0)} pts since first seen">${mv > 0 ? "▲ money in" : "▼ drifting"}</span>`);
+  return out.join("");
+}
 function edgeCell(r) {
   const o = priceOf(r);
   if (o == null) return `<span class="num neg-edge">–</span>`;
@@ -82,10 +93,12 @@ function renderBoard() {
   $("boardLede").textContent = played ? "What the model said before each game and who scored. Click a player for his full report." :
     "The model's chance each player scores a rushing, receiving or return touchdown. Click a player for his report and grade, type the FanDuel anytime TD price to see the edge, and tap + to build a slip.";
   $("filters").querySelector("#edgeOnly").hidden = played;
+  $("mktOnly").hidden = played || !(D.odds && D.odds.books > 1);
   $("edgeOnly").textContent = D.odds && D.odds.matched ? "Best edges" : "Has FanDuel price";
   $("slip").hidden = played;
   document.querySelector("#view-board .layout").style.gridTemplateColumns = played ? "minmax(0,1fr)" : "";
   let list = (byWeek[state.week] || []).filter((r) => (state.pos === "ALL" || P[r.id]?.pos === state.pos) && (!state.game || r.g === state.game));
+  if (state.mktOnly && !played) list = list.filter((r) => (fdVsMkt(r) ?? -1) >= 0.02).sort((a, b) => fdVsMkt(b) - fdVsMkt(a));
   if (state.edgeOnly && !played) list = list.filter((r) => priceOf(r) != null).sort((a, b) => (b.p - implied(priceOf(b))) - (a.p - implied(priceOf(a))));
   list = list.slice(0, 150);
   const head = `<div class="row head"><span></span><span>Player</span><span class="barcell">Chance to score</span><span class="num fair">Fair</span>${played ? `<span></span><span class="num">Result</span>` : `<span class="num">FanDuel</span><span class="num">Edge</span>`}</div>`;
@@ -93,7 +106,7 @@ function renderBoard() {
     const p = P[r.id] || {}, inSlip = state.slip.includes(r.id);
     return `<div class="row" data-open="${esc(r.id)}">
       <span class="rank">${played ? `<span class="grade-chip">${gradeOf(r.p)[1]}</span>` : `<button class="add" aria-pressed="${inSlip}" aria-label="Add ${esc(p.name)} to slip" data-add="${esc(r.id)}">${inSlip ? "✓" : "+"}</button>`}</span>
-      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}${wxCond(r.wx) ? `<span class="wxb">${wxCond(r.wx)}</span>` : ""}</b><small><span class="pos">${esc(p.pos)}</span>${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms</small></span>
+      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}${wxCond(r.wx) ? `<span class="wxb">${wxCond(r.wx)}</span>` : ""}${played ? "" : marketTags(r)}</b><small><span class="pos">${esc(p.pos)}</span>${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms${!played && r.mk && r.mk.mkt != null ? ` · market ${fair(r.mk.mkt)}` : ""}${!played && r.mk && r.mk.best && r.mk.best[1] !== "FanDuel" && (r.mk.fd == null || r.mk.best[0] > r.mk.fd) ? ` · best ${fmtOdds(r.mk.best[0])} ${esc(r.mk.best[1])}` : ""}</small></span>
       <span class="barcell">${bar(r.p)}</span>
       <span class="num fair">${fair(r.p)}</span>
       ${played ? `<span></span><span class="res">${result(r)}</span>` :
@@ -297,6 +310,7 @@ function openReport(id) {
       ${valueLine ? `<div style="grid-column:1/-1">${valueLine}</div>` : ""}
       ${r.td != null ? `<div class="kv" style="grid-column:1/-1"><span>Result</span><b>${result(r)}</b></div>` : ""}
     </div>
+    ${marketPanel(r)}
     <div class="panel why"><h3 style="margin:0">Why ${letter}</h3><ul>${why.map((w) => `<li class="${w.cls}">${esc(w.text)}</li>`).join("")}</ul>
       <p class="note">▲ pushes his chance up, ▼ pulls it down, compared with an average player-game. Ordered by how much each one moves the model. Grade scale: A+ 55%+, A 45%+, B+ 38%+, B 30%+, C+ 24%+, C 18%+, D 12%+, F under 12%.</p></div>
     <h3>Opportunity (recent games, weighted)</h3>
@@ -308,6 +322,24 @@ function openReport(id) {
   document.body.style.overflow = "hidden";
   document.querySelector(".sheet").scrollTop = 0;
   document.querySelector(".sheet").focus();
+}
+function marketPanel(r) {
+  const m = r.mk;
+  if (!m || isPlayed()) return "";
+  const gap = fdVsMkt(r), mv = moveOf(r);
+  const line = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  const openTxt = m.open ? new Date(m.openAt).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "";
+  let read = "";
+  if (gap != null) read = gap >= 0.02 ? `FanDuel is ${(gap * 100).toFixed(1)} pts longer than the other books: the better price is at FanDuel.` :
+    gap <= -0.02 ? `FanDuel is ${(-gap * 100).toFixed(1)} pts shorter than the other books${m.best && m.best[1] !== "FanDuel" ? `; ${esc(m.best[1])} has ${fmtOdds(m.best[0])}` : ""}.` : "FanDuel is in line with the other books.";
+  if (mv != null && Math.abs(mv) >= 0.03) read += ` Since ${openTxt} the market has ${mv > 0 ? "shortened" : "drifted"} ${Math.abs(mv * 100).toFixed(0)} pts${mv > 0 ? ": money has come in on him" : ""}.`;
+  return `<div class="panel why"><h3 style="margin:0">Market</h3>
+    ${line("Model", `${pct(r.p, 1)} (${fair(r.p)})`)}
+    ${m.mkt != null ? line(`Other books (median of ${m.n - (m.fd != null ? 1 : 0)})`, `${pct(m.mkt, 1)} (${fair(m.mkt)})`) : ""}
+    ${m.fd != null ? line("FanDuel", `${fmtOdds(m.fd)} (${pct(implied(m.fd), 1)})`) : ""}
+    ${m.best ? line("Best price", `${fmtOdds(m.best[0])} at ${esc(m.best[1])}`) : ""}
+    ${m.open ? line(`Since ${openTxt}`, `FanDuel ${m.open[0] != null ? fmtOdds(m.open[0]) : "–"} → ${m.fd != null ? fmtOdds(m.fd) : "–"}`) : ""}
+    ${read ? `<p class="note" style="margin-top:8px">${read} Book prices include their margin, so the market chance runs a few points high.</p>` : ""}</div>`;
 }
 function closeReport() { $("drawer").hidden = true; document.body.style.overflow = ""; }
 // ---------- wiring ----------
@@ -326,6 +358,7 @@ function boot() {
   $("filters").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.id === "edgeOnly") { state.edgeOnly = !state.edgeOnly; b.setAttribute("aria-pressed", state.edgeOnly); }
+    else if (b.id === "mktOnly") { state.mktOnly = !state.mktOnly; b.setAttribute("aria-pressed", state.mktOnly); }
     else if (b.dataset.pos) { state.pos = b.dataset.pos; document.querySelectorAll("[data-pos]").forEach((c) => c.setAttribute("aria-pressed", c === b)); }
     renderBoard();
   });
