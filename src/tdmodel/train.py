@@ -169,6 +169,18 @@ def pairCorrelation(log, floor=0.2, minPairs=1500):
             if len(gp) >= minPairs:
                 out[key][pair] = ratio(gp)
     return out
+def weatherEffects(df):
+    # how each kind of weather changed touchdown rates by position, against a model that ignores weather (walk-forward)
+    global WEATHER
+    saved, WEATHER = WEATHER, False
+    log = walkForward(df, {"kind": "logistic", "halflife": 4})
+    WEATHER = saved
+    log["cond"] = np.select([log["snow"] > 0, log["rain"] > 0, log["wind"] >= 15], ["snow", "rain", "wind"], "normal")
+    out = {}
+    for (cond, pos), g in log.groupby(["cond", "pos"]):
+        if cond != "normal" and len(g) >= 50:
+            out.setdefault(cond, {})[pos] = {"n": int(len(g)), "ratio": float(g["anyTD"].mean() / g["prob"].mean())}
+    return out
 def metrics(log):
     y, p = log["anyTD"].values, log["prob"].values
     return {"logLoss": logLoss(y, p), "brier": float(np.mean((p - y) ** 2)), "rows": int(len(log))}
@@ -198,6 +210,7 @@ def trainModel():
         "calibration": calibration(bestLog["anyTD"].values, bestLog["prob"].values),
         "topPicks": topPicks(bestLog, 10),
         "pairCorrelation": pairCorrelation(bestLog),
+        "weatherEffects": weatherEffects(df),
         "byPosition": {p: metrics(bestLog[bestLog["pos"] == p]) | {"actual": float(bestLog.loc[bestLog["pos"] == p, "anyTD"].mean())} for p in POSITIONS},
         "bySeason": {int(s): metrics(g) for s, g in bestLog.groupby("season")},
     }

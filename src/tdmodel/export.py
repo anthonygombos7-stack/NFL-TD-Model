@@ -66,6 +66,17 @@ def advanced(season):
     except (FileNotFoundError, pd.errors.EmptyDataError, KeyError):
         pass
     return out
+def weatherLine(gid):
+    # short forecast or recorded conditions for a game card
+    from src.tdmodel.weather import loadWeather
+    global _wx
+    if "_wx" not in globals():
+        _wx = loadWeather().drop_duplicates("game_id").set_index("game_id")
+    if gid not in _wx.index:
+        return None
+    w = _wx.loc[gid]
+    return {"rain": w.get("rain"), "snow": w.get("snow"), "wind": w.get("wind"), "temp": w.get("temp"),
+            "chance": w.get("rainChance"), "text": text(w.get("forecast"))}
 def exportSite():
     with open(DATA + "model_report.json") as f:
         report = json.load(f)
@@ -85,7 +96,8 @@ def exportSite():
         gameList.append({"id": g["game_id"], "week": int(g["week"]), "type": g["game_type"], "away": g["away_team"], "home": g["home_team"],
                          "day": text(g["gameday"]), "time": text(g["gametime"]), "spread": g["spread_line"], "total": g["total_line"],
                          "awayImplied": imp(g["away_team"]), "homeImplied": imp(g["home_team"]), "estimated": est,
-                         "awayScore": g["away_score"], "homeScore": g["home_score"], "roof": text(g["roof"])})
+                         "awayScore": g["away_score"], "homeScore": g["home_score"], "roof": text(g["roof"]),
+                         "wx": weatherLine(g["game_id"])})
     driverCols = [c for c in pred.columns if c.startswith("drv_")]
     rows = []
     # deep backups under 4% are left out to keep the page light on phones (scorers in played weeks stay)
@@ -97,6 +109,7 @@ def exportSite():
                "stds": r["seasonTDs"], "sg": r["seasonGames"],
                "oppTD": r["oppTDsAllowed"], "oppRz": r["oppRzRate"], "vac": r["vacPos"], "ret": bool(r.get("returning") == True),
                "teamRz": r["teamRzRate"], "teamTrips": r["teamRzTrips"],
+               "wx": None if pd.isna(r.get("rain")) or (r.get("roof") in ("dome", "closed")) else [r["rain"], r["snow"], r["wind"], r["temp"]],
                "d": {c[4:]: r[c] for c in driverCols}}
         for k, c in METRICS.items():
             row[k] = r[f"{c}{h}"]

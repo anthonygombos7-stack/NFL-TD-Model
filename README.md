@@ -12,6 +12,7 @@ Each player's chance of scoring is predicted from pregame information only:
 - his team's red-zone trips per game and red-zone touchdown rate, pace and pass rate
 - how many touchdowns the opponent allows to his position, its red-zone touchdown rate allowed and EPA allowed per run and per pass
 - **teammates who are out**: usage left by teammates ruled Out or off the active roster is credited to whoever is left at the position (learned from every week's injury report and roster since 2012)
+- **game-time weather**: rain, snow, wind and cold. History comes from the conditions recorded in the play-by-play; upcoming games use the National Weather Service hourly forecast (Open-Meteo for international games), refreshed every run
 - home field, dome, position and experience
 
 Touchdowns are anything the player scores himself (rushing, receiving, returns, fumble recoveries), which is how FanDuel settles anytime TD bets. Passing TDs don't count.

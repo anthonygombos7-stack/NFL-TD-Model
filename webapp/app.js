@@ -42,6 +42,13 @@ const kickoff = (g) => {
   const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
   return `${day}, ${h}:${String(m).padStart(2, "0")} ${ap} ET`;
 };
+// weather: the condition that matters most for a game ("snow", "rain", "wind") and a short description
+const wxCond = (w) => !w ? null : w[1] > 0 ? "snow" : w[0] > 0 ? "rain" : w[2] >= 15 ? "wind" : null;
+const wxText = (g) => { const w = g.wx; if (!w) return ""; const bits = [];
+  if (w.text) bits.push(w.text); else if (w.snow > 0) bits.push("Snow"); else if (w.rain > 0) bits.push("Rain");
+  if (w.chance != null && w.chance > 0.2 && g.awayScore == null) bits.push(Math.round(w.chance * 100) + "% precip");
+  if (w.wind != null) bits.push(Math.round(w.wind) + " mph wind"); if (w.temp != null) bits.push(Math.round(w.temp) + "°");
+  return bits.join(", "); };
 const injury = (r) => r.inj ? `<span class="inj" title="${esc(r.inj)} on the injury report">${esc(r.inj[0])}</span>` : "";
 const bar = (p, cut = 22) => { const w = Math.max(2, Math.min(100, p * 100 / 0.75)); const out = w < cut; return `<div class="bar"><i style="width:${w}%"></i><em class="${out ? "out" : ""}" style="${out ? `left:calc(${w}% + 6px)` : ""}">${pct(p)}</em></div>`; };
 const result = (r) => r.td > 0 ? `<span class="hit">${r.td > 1 ? r.td + " TD" : "TD"}</span>` : `<span class="miss">No</span>`;
@@ -82,7 +89,7 @@ function renderBoard() {
     const p = P[r.id] || {}, inSlip = state.slip.includes(r.id);
     return `<div class="row" data-open="${esc(r.id)}">
       <span class="rank">${played ? `<span class="grade-chip">${gradeOf(r.p)[1]}</span>` : `<button class="add" aria-pressed="${inSlip}" aria-label="Add ${esc(p.name)} to slip" data-add="${esc(r.id)}">${inSlip ? "✓" : "+"}</button>`}</span>
-      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}</b><small><span class="pos">${esc(p.pos)}</span>${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms</small></span>
+      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}${wxCond(r.wx) ? `<span class="wxb">${wxCond(r.wx)}</span>` : ""}</b><small><span class="pos">${esc(p.pos)}</span>${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms</small></span>
       <span class="barcell">${bar(r.p)}</span>
       <span class="num fair">${fair(r.p)}</span>
       ${played ? `<span></span><span class="res">${result(r)}</span>` :
@@ -139,7 +146,7 @@ function renderGames() {
       return `<div class="teamcol"><h4>${esc(team(t))} ${score != null ? `<span class="score">${score}</span>` : `<span>${imp == null ? "" : imp.toFixed(1) + (g.estimated ? " est." : "") + " implied pts"}</span>`}</h4>
         ${ps.map((r) => `<div class="mini" data-open="${esc(r.id)}"><span class="who"><b style="font-weight:500">${esc(name(r.id))}${injury(r)}</b></span>${bar(r.p, 62)}<span class="num">${played ? result(r) : fair(r.p)}</span></div>`).join("") || `<p class="note">No players priced.</p>`}</div>`;
     };
-    const meta = g.awayScore != null ? "Final" : `${kickoff(g)}${g.total != null ? " · total " + g.total : ""}`;
+    const meta = (g.awayScore != null ? "Final" : `${kickoff(g)}${g.total != null ? " · total " + g.total : ""}`) + (wxText(g) ? " · " + wxText(g) : g.roof && ["dome", "closed"].includes(g.roof) ? " · indoors" : "");
     return `<article class="panel game"><header><h3>${esc(g.away)} @ ${esc(g.home)}</h3><span class="meta">${esc(meta)}</span></header>
       ${col(g.away, g.awayImplied, g.awayScore)}${col(g.home, g.homeImplied, g.homeScore)}</article>`;
   }).join("") || `<p class="empty">No games this week.</p>`;
@@ -210,6 +217,13 @@ function reasons(r, peers, week) {
   if (r.teamRz != null) say("offense", `${team(r.t)} reach the red zone ${num(r.teamTrips, 1)} times a game and score touchdowns on ${share(r.teamRz)} of those trips.`);
   const gone = outTeammates(r);
   if (r.vac > 0.02 || gone.length) say("teammates", gone.length ? `${gone.join(", ")} ${gone.length > 1 ? "are" : "is"} out. That frees up ${share(r.vac || 0)} of the ${team(r.t)}' ${pos} scoring chances, and historically the players left behind absorb most of it.` : `Teammates are out, freeing up ${share(r.vac)} of the ${pos} scoring chances.`);
+  const cond = wxCond(r.wx);
+  if (cond) {
+    const eff = D.report.weatherEffects?.[cond]?.[pos];
+    const w = r.wx, desc = cond === "snow" ? "Snow" : cond === "rain" ? "Rain" : "Strong wind";
+    const pctTxt = eff ? ` In ${cond === "wind" ? "15+ mph wind" : cond} since 2012, ${pos}s scored ${Math.abs(Math.round((eff.ratio - 1) * 100))}% ${eff.ratio < 1 ? "less" : "more"} often than their usage predicted (${eff.n.toLocaleString()} player-games).` : "";
+    say("weather", `${desc} ${g.awayScore != null ? "at the game" : "in the forecast"}: ${wxText(g) || `${Math.round(w[2])} mph wind, ${Math.round(w[3])}°`}.${pctTxt}`);
+  }
   if (Math.abs(d.conditions || 0) > 0.05) say("conditions", `${r.h ? "Home" : "Road"} game${g.roof && ["dome", "closed"].includes(g.roof) ? " indoors" : ""}.`);
   if (Math.abs(d.role || 0) > 0.15) say("role", `${pos}s ${d.role > 0 ? "score more often" : "score less often"} than the average player with the same usage.`);
   items.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
