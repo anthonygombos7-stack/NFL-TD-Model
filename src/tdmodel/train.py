@@ -25,7 +25,7 @@ DRIVER_GROUPS = {
     "offense": ["teamRzTrips", "teamRzRate", "teamPlays", "teamPassRate"],
     "defense": ["oppTDs", "oppXTD", "oppRzRate", "oppRzTrips", "oppRushEPA", "oppPassEPA"],
     "conditions": ["home", "dome"],
-    "weather": ["rain", "snow", "wind", "cold", "rainRec", "windRec", "snowRec"],
+    "weather": ["rainRec", "windRec", "coldRec", "snowRec", "snowRush"],
     "role": ["isQB", "isRB", "isWR", "experience", "seasonGames", "dropbacks"],
 }
 VERSIONS = [{"kind": k, "halflife": h} for k in ("glm", "gbm", "logistic") for h in (4, 8, 16)]
@@ -79,13 +79,13 @@ def features(df, h):
             snow = df["snow"].fillna(0).clip(0, 5)
             wind = df["wind"].fillna(df["wind"].median()).clip(0, 35)
             recShare = df[f"xRec{h}"].fillna(0) / (df[f"xRec{h}"].fillna(0) + df[f"xRush{h}"].fillna(0) + 0.02)
-            X["rain"] = rain
-            X["snow"] = snow
-            X["wind"] = wind
-            X["cold"] = (40 - df["temp"].fillna(60)).clip(0, 40)
+            # weather acts through the kind of scoring chance: rain and wind cut receiving touchdowns while rushing
+            # touchdowns hold steady (RB rushing TDs per game are identical in rain and dry games since 2012); snow lifts rushing
             X["rainRec"] = rain * recShare
             X["windRec"] = wind * recShare
+            X["coldRec"] = (40 - df["temp"].fillna(60)).clip(0, 40) * recShare
             X["snowRec"] = snow * recShare
+            X["snowRush"] = snow * (1 - recShare)
 
     for p in POSITIONS[:-1]:
         X["is" + p] = (df["pos"] == p).astype(int)

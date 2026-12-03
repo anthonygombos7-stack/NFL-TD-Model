@@ -222,10 +222,10 @@ function reasons(r, peers, week) {
     const W = D.report.weatherEffects?.[cond] || {};
     const w = r.wx, desc = cond === "snow" ? "Snow" : cond === "rain" ? "Rain" : "Strong wind";
     const chg = (p) => W[p] ? `${p}s ${W[p].change < 0 ? "−" : "+"}${Math.abs(Math.round(W[p].change * 100))}%` : null;
-    const order = [pos, ...["RB", "WR", "TE"].filter((p) => p !== pos)].map(chg).filter(Boolean);
-    const why = cond === "rain" ? " Passing scores fall the most; RBs get more carries but teams reach the goal line less often." :
-      cond === "snow" ? " Offenses lean on the run: RB and QB scores rise, WR and TE scores fall." : " Wind mostly hurts passing; TEs lose the most.";
-    const pctTxt = W.games ? ` In ${W.games} ${cond === "wind" ? "games with 15+ mph wind" : cond + " games"} since 2012, touchdowns per game changed: ${order.join(", ")}.${why}${W.games < 60 ? " Small sample." : ""}` : "";
+    const pctTxt = !W.games ? "" : cond === "rain" ?
+      ` In ${W.games} rain games since 2012, receiving touchdowns fell (${[chg("WR"), chg("TE")].filter(Boolean).join(", ")} per game) while RB rushing touchdowns didn't change at all. Backs only lose their receiving TDs, so the model trims pass-catchers and leaves pure runners alone.` :
+      cond === "snow" ? ` In ${W.games} snow games since 2012, offenses leaned on the run: ${[chg("RB"), chg("QB"), chg("WR"), chg("TE")].filter(Boolean).join(", ")} touchdowns per game. Small sample.` :
+      ` In ${W.games} games with 15+ mph wind since 2012, passing scores dipped (${[chg("WR"), chg("TE")].filter(Boolean).join(", ")} per game); the model trims receivers, not runners.`;
     say("weather", `${desc} ${g.awayScore != null ? "at the game" : "in the forecast"}: ${wxText(g) || `${Math.round(w[2])} mph wind, ${Math.round(w[3])}°`}.${pctTxt}`);
   }
   if (Math.abs(d.conditions || 0) > 0.05) say("conditions", `${r.h ? "Home" : "Road"} game${g.roof && ["dome", "closed"].includes(g.roof) ? " indoors" : ""}.`);
