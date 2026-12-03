@@ -219,9 +219,13 @@ function reasons(r, peers, week) {
   if (r.vac > 0.02 || gone.length) say("teammates", gone.length ? `${gone.join(", ")} ${gone.length > 1 ? "are" : "is"} out. That frees up ${share(r.vac || 0)} of the ${team(r.t)}' ${pos} scoring chances, and historically the players left behind absorb most of it.` : `Teammates are out, freeing up ${share(r.vac)} of the ${pos} scoring chances.`);
   const cond = wxCond(r.wx);
   if (cond) {
-    const eff = D.report.weatherEffects?.[cond]?.[pos];
+    const W = D.report.weatherEffects?.[cond] || {};
     const w = r.wx, desc = cond === "snow" ? "Snow" : cond === "rain" ? "Rain" : "Strong wind";
-    const pctTxt = eff ? ` In ${cond === "wind" ? "15+ mph wind" : cond} since 2012, ${pos}s scored ${Math.abs(Math.round((eff.ratio - 1) * 100))}% ${eff.ratio < 1 ? "less" : "more"} often than their usage predicted (${eff.n.toLocaleString()} player-games).` : "";
+    const chg = (p) => W[p] ? `${p}s ${W[p].change < 0 ? "−" : "+"}${Math.abs(Math.round(W[p].change * 100))}%` : null;
+    const order = [pos, ...["RB", "WR", "TE"].filter((p) => p !== pos)].map(chg).filter(Boolean);
+    const why = cond === "rain" ? " Passing scores fall the most; RBs get more carries but teams reach the goal line less often." :
+      cond === "snow" ? " Offenses lean on the run: RB and QB scores rise, WR and TE scores fall." : " Wind mostly hurts passing; TEs lose the most.";
+    const pctTxt = W.games ? ` In ${W.games} ${cond === "wind" ? "games with 15+ mph wind" : cond + " games"} since 2012, touchdowns per game changed: ${order.join(", ")}.${why}${W.games < 60 ? " Small sample." : ""}` : "";
     say("weather", `${desc} ${g.awayScore != null ? "at the game" : "in the forecast"}: ${wxText(g) || `${Math.round(w[2])} mph wind, ${Math.round(w[3])}°`}.${pctTxt}`);
   }
   if (Math.abs(d.conditions || 0) > 0.05) say("conditions", `${r.h ? "Home" : "Road"} game${g.roof && ["dome", "closed"].includes(g.roof) ? " indoors" : ""}.`);

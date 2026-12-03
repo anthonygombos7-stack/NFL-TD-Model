@@ -170,16 +170,24 @@ def pairCorrelation(log, floor=0.2, minPairs=1500):
                 out[key][pair] = ratio(gp)
     return out
 def weatherEffects(df):
-    # how each kind of weather changed touchdown rates by position, against a model that ignores weather (walk-forward)
-    global WEATHER
-    saved, WEATHER = WEATHER, False
-    log = walkForward(df, {"kind": "logistic", "halflife": 4})
-    WEATHER = saved
-    log["cond"] = np.select([log["snow"] > 0, log["rain"] > 0, log["wind"] >= 15], ["snow", "rain", "wind"], "normal")
+    # plain per-game effect of weather: touchdowns per game by position in open-air games, rain/snow/wind vs normal,
+    # plus carries per game and the model's own fit after weather (actual / predicted) as a check
+    outdoor = df[(~df["upcoming"]) & (df["roof"] == "outdoors")].copy()
+    outdoor["cond"] = np.select([outdoor["snow"] > 0, outdoor["rain"] > 0, outdoor["wind"] >= 15], ["snow", "rain", "wind"], "normal")
+    perGame = outdoor.groupby(["cond", "game_id", "pos"])[["tds", "carries", "targets"]].sum().reset_index()
+    games = perGame.groupby("cond")["game_id"].nunique()
+    rate = perGame.groupby(["cond", "pos"])[["tds", "carries", "targets"]].sum()
+    rate = rate.div(rate.index.get_level_values("cond").map(games).values, axis=0)
     out = {}
-    for (cond, pos), g in log.groupby(["cond", "pos"]):
-        if cond != "normal" and len(g) >= 50:
-            out.setdefault(cond, {})[pos] = {"n": int(len(g)), "ratio": float(g["anyTD"].mean() / g["prob"].mean())}
+    for cond in ("rain", "snow", "wind"):
+        if cond not in games.index:
+            continue
+        out[cond] = {"games": int(games[cond])}
+        for pos in ("QB", "RB", "WR", "TE"):
+            if (cond, pos) in rate.index and ("normal", pos) in rate.index:
+                out[cond][pos] = {"tds": float(rate.loc[(cond, pos), "tds"]), "normalTds": float(rate.loc[("normal", pos), "tds"]),
+                                  "change": float(rate.loc[(cond, pos), "tds"] / rate.loc[("normal", pos), "tds"] - 1),
+                                  "carries": float(rate.loc[(cond, pos), "carries"] / max(rate.loc[("normal", pos), "carries"], 0.1) - 1)}
     return out
 def metrics(log):
     y, p = log["anyTD"].values, log["prob"].values
@@ -210,7 +218,7 @@ def trainModel():
         "calibration": calibration(bestLog["anyTD"].values, bestLog["prob"].values),
         "topPicks": topPicks(bestLog, 10),
         "pairCorrelation": pairCorrelation(bestLog),
-        "weatherEffects": weatherEffects(df),
+        "weatherEffects": weatherEffects(loadFeatures()),
         "byPosition": {p: metrics(bestLog[bestLog["pos"] == p]) | {"actual": float(bestLog.loc[bestLog["pos"] == p, "anyTD"].mean())} for p in POSITIONS},
         "bySeason": {int(s): metrics(g) for s, g in bestLog.groupby("season")},
     }
