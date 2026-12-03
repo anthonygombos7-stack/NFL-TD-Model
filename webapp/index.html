@@ -173,6 +173,8 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
   </div>
 </header>
 <main class="pad"><div class="wrap">
+  <p class="banner" id="liveLink" hidden>This copy in Claude is a snapshot. <a href="https://anthonygombos7-stack.github.io/NFL-TD-Model/" style="color:var(--turf);font-weight:700">Open the live version</a>, which updates every morning.</p>
+  <script>{ if (!location.hostname.endsWith("github.io")) document.getElementById("liveLink").hidden = false; }</script>
   <section id="view-board">
     <h2 id="boardTitle">This week's touchdown board</h2>
     <p class="lede" id="boardLede"></p>
