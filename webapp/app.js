@@ -23,7 +23,7 @@ const byWeek = {};
 D.preds.forEach((r) => { (byWeek[r.w] = byWeek[r.w] || []).push(r); });
 const weekInfo = Object.fromEntries(D.weeks.map((w) => [w.week, w]));
 const lastPlayed = Math.max(0, ...D.weeks.filter((w) => w.status === "played").map((w) => w.week));
-const state = { week: D.nextWeek || lastPlayed, pos: "ALL", game: "", edgeOnly: false, mktOnly: false, top: !!(D.odds && D.odds.matched), odds: {}, slip: [], slipOdds: "" };
+const state = { week: D.nextWeek || lastPlayed, pos: "ALL", game: "", edgeOnly: false, mktOnly: false, top: false, odds: {}, slip: [], slipOdds: "" };
 // Top plays: bets you'd actually make. A real chance (20%+), a FanDuel price at least 2 points under the model's chance,
 // and no red flags: not on the injury report, not just back from an absence, and the other books don't sit far below the model
 // (a 10+ point gap usually means news the model hasn't seen). Ranked by edge.
