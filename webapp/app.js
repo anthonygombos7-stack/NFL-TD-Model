@@ -266,7 +266,7 @@ function renderGames() {
     const col = (t, imp, score, ti) => {
       const ps = (byWeek[state.week] || []).filter((r) => r.g === g.id && r.t === t).slice(0, 6);
       const dist = sim ? sim.dist[ti] : null;
-      const distTxt = dist ? `<div class="tdist" title="Touchdowns by this team's players in ${SIMS.toLocaleString()} simulated games">${dist.map((v, k) => `<span><i style="height:${Math.round(v * 100 / Math.max(...dist) * 0.9)}%"></i><b>${k === 5 ? "5+" : k}</b><em>${Math.round(v * 100)}%</em></span>`).join("")}</div>` : "";
+      const distTxt = dist ? `<div class="tdist" title="Touchdowns by this team's players in ${SIMS.toLocaleString()} simulated games">${dist.map((v, k) => `<span><em>${Math.round(v * 100)}%</em><i style="height:${Math.round(v / Math.max(...dist) * 34)}px"></i><b>${k === 5 ? "5+" : k}</b></span>`).join("")}</div>` : "";
       return `<div class="teamcol"><h4>${esc(team(t))} ${score != null ? `<span class="score">${score}</span>` : `<span>${imp == null ? "" : imp.toFixed(1) + (g.estimated ? " est." : "") + " implied pts"}</span>`}</h4>
         ${distTxt}
         ${ps.map((r) => `<div class="mini" data-open="${esc(r.id)}"><span class="who"><b style="font-weight:500">${esc(name(r.id))}${injury(r)}</b>${sim && sim.players[r.id] ? `<small class="simline">2+ ${pct(sim.players[r.id].two)} · 1st TD ${pct(sim.players[r.id].first)}</small>` : ""}</span>${bar(r.p, 62)}<span class="num">${played ? result(r) : fair(r.p)}</span></div>`).join("") || `<p class="note">No players priced.</p>`}</div>`;
