@@ -286,7 +286,9 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
   </aside>
 </div>
 <footer class="pad"><div class="wrap" id="foot"></div></footer>
-<script src="data.js"></script>
-<script src="app.js"></script>
+<script>
+// load the data and code fresh on every open, so an installed app never shows a stale saved copy
+{ const t = Date.now(); for (const f of ["data.js", "app.js"]) document.write(`<script src="${f}?t=${t}"><\/script>`); }
+</script>
 </body>
 </html>
