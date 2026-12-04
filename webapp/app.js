@@ -115,7 +115,9 @@ function renderBoard() {
   $("slip").hidden = played;
   document.querySelector("#view-board .layout").style.gridTemplateColumns = played ? "minmax(0,1fr)" : "";
   let list = (byWeek[state.week] || []).filter((r) => (state.pos === "ALL" || P[r.id]?.pos === state.pos) && (!state.game || r.g === state.game));
-  if (state.top && !played) list = list.filter((r) => !topFlag(r)).sort((a, b) => (b.p - implied(priceOf(b))) - (a.p - implied(priceOf(a))));
+  // ranked by Kelly score: edge / (1 - FanDuel's implied chance), so the same edge counts for more on a likelier scorer
+  const kelly = (r) => { const q = implied(priceOf(r)); return (r.p - q) / (1 - q); };
+  if (state.top && !played) list = list.filter((r) => !topFlag(r)).sort((a, b) => kelly(b) - kelly(a));
   if (state.mktOnly && !played) list = list.filter((r) => (fdVsMkt(r) ?? -1) >= 0.02).sort((a, b) => fdVsMkt(b) - fdVsMkt(a));
   if (state.edgeOnly && !played) list = list.filter((r) => priceOf(r) != null).sort((a, b) => (b.p - implied(priceOf(b))) - (a.p - implied(priceOf(a))));
   list = list.slice(0, 150);
@@ -133,7 +135,7 @@ function renderBoard() {
   }).join("");
   $("board").innerHTML = head + (rows || `<div class="empty">${state.top ? "No plays clear the bar right now: a 20%+ chance, at least 2 points of edge over FanDuel and no red flags. Check back after the next price refresh, or turn off Top plays to see everyone." : state.edgeOnly ? "Type a FanDuel price next to a player to see him here." : "No players match."}</div>`);
   const od = D.odds;
-  const topNote = state.top && !played ? `<p class="banner"><b>Top plays:</b> players with a 20%+ chance where the model beats FanDuel's price by 2+ points, biggest edge first. Left out: anyone on the injury report, just back from an absence, or priced far lower by the other books than by the model (usually news the model hasn't caught).</p>` : "";
+  const topNote = state.top && !played ? `<p class="banner"><b>Top plays:</b> players with a 20%+ chance where the model beats FanDuel's price by 2+ points, ranked by Kelly score (edge ÷ (1 − FanDuel's implied chance)), so a likelier scorer ranks above a longshot with the same edge. Left out: anyone on the injury report, just back from an absence, or priced far lower by the other books than by the model (usually news the model hasn't caught).</p>` : "";
   const oddsNote = !played && od && od.fetched ? `<p class="banner">FanDuel prices (green) pulled ${esc(new Date(od.fetched).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }))} for ${od.matched} players. Type over any price to use your own; clear it to go back to FanDuel's.</p>` : "";
   $("boardBanner").innerHTML = banner() + topNote + oddsNote;
 }
