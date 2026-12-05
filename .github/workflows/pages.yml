@@ -7,6 +7,19 @@ on:
   schedule:
     # every hour, at 17 past: new games, injury reports, Vegas lines, weather forecasts and (on their own schedule) FanDuel prices
     - cron: "17 * * * *"
+    # game days: every 15 minutes in the run-up to kickoffs, so late scratches and inactives (posted 90 minutes before
+    # kickoff) reach the board and the teammate boosts fast. GitHub cron is UTC; these windows cover Eastern time both in
+    # standard and daylight time. Injury checks only: odds keep their own credit-saving schedule.
+    # Sunday early and late games (about 9:30 AM-1:45 PM ET)
+    - cron: "2,32 14 * * 0"
+    - cron: "*/15 15-17 * * 0"
+    # Sunday, Monday and Thursday night games (about 6-7:45 PM ET; Sun/Mon/Thu evening ET is Sun/Mon/Thu 23:00 UTC and Mon/Tue/Fri 00:00 UTC)
+    - cron: "*/15 23 * * 0,1,4"
+    - cron: "*/15 0 * * 1,2,5"
+    # Saturday games late in the season (about noon-7:45 PM ET)
+    - cron: "*/15 16-17,20-21 * * 6"
+    - cron: "*/15 23 * * 6"
+    - cron: "*/15 0 * * 0"
   workflow_dispatch:
 permissions:
   # write: the run commits data/track.json (the Top plays track record) so it carries over to the next run

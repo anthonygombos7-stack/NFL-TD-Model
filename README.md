@@ -56,7 +56,7 @@ The website in `webapp/` is static: `data.js` holds this week's predictions, las
 
 1. Create a new repo (for example `NFL-TD-Model`) and push this folder to `main`.
 2. In the repo, Settings → Pages → Source: **GitHub Actions**.
-3. The workflow in `.github/workflows/pages.yml` runs on every push and every hour (at 17 past).
+3. The workflow in `.github/workflows/pages.yml` runs on every push, every hour (at 17 past), and every 15 minutes before kickoffs on game days (Sunday morning and early afternoon, Thursday/Sunday/Monday evenings, late-season Saturdays) so late scratches and inactives reach the board fast.
 
 ## Live FanDuel prices
 
