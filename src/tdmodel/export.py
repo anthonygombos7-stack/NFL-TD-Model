@@ -123,7 +123,8 @@ def transparency(pred, odds):
         with open(DATA + "health.json") as f:
             health = json.load(f)
     fresh = {"injuries": stamp(RAW + "espn_injuries.csv"), "weather": stamp(RAW + "forecast.csv"),
-             "odds": odds.get("fetched") if odds else None, "healthy": health.get("healthy") if health else None,
+             "odds": odds.get("fetched") if odds else None,
+             "defenseThrough": pd.to_datetime(pred.loc[pred["upcoming"] != True, "date"]).max().strftime("%b %-d") if (pred["upcoming"] != True).any() else None, "healthy": health.get("healthy") if health else None,
              "problems": [v["detail"] for v in (health or {}).get("checks", {}).values() if not v["ok"]]}
     changes = []
     if os.path.exists("research/experiments.md"):

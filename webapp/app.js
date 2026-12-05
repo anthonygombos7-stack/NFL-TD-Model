@@ -324,7 +324,9 @@ function renderTransparency(R) {
   const ago = (t) => { if (!t) return "unknown"; const h = (Date.now() - Date.parse(String(t).replace(" UTC", "Z").replace(" ", "T"))) / 36e5; return isNaN(h) ? esc(t) : h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
   $("fresh").innerHTML = `<p><span class="${F.healthy === false ? "lostc" : "hit"}">${F.healthy === false ? "Problem" : "All checks OK"}</span>${(F.problems || []).length ? ": " + F.problems.map(esc).join("; ") : ""}</p>
     <table><tr><td>Site rebuilt</td><td>${ago(D.updated)}</td></tr><tr><td>Injury report (ESPN)</td><td>${ago(F.injuries)}</td></tr>
-    <tr><td>Sportsbook prices</td><td>${ago(F.odds)}</td></tr><tr><td>Weather forecast</td><td>${ago(F.weather)}</td></tr></table>`;
+    <tr><td>Sportsbook prices</td><td>${ago(F.odds)}</td></tr><tr><td>Weather forecast</td><td>${ago(F.weather)}</td></tr>
+    <tr><td>Defense rankings and stats</td><td>${ago(D.updated)}${F.defenseThrough ? ` <span class="sub">includes games through ${esc(F.defenseThrough)}</span>` : ""}</td></tr></table>
+    <p class="note">Defense stats are recalculated every hour, but new games only count once nflverse posts their play-by-play, usually within a day of the game.</p>`;
   const names = { usage: "Usage (touches, targets, red zone)", vegas: "Vegas line", role: "Position and role", recentTDs: "Recent TDs", weather: "Weather",
     teammates: "Teammates out", defense: "Opposing defense", offense: "Team offense", conditions: "Home / dome" };
   const Dv = T.drivers || {}, top = Math.max(...Object.values(Dv), 0.01);
@@ -676,7 +678,7 @@ function show(view) {
 }
 function boot() {
   $("sub").textContent = `${D.season} season`;
-  $("foot").innerHTML = `Data from <a href="https://github.com/nflverse" style="color:inherit">nflverse</a>: play-by-play, schedules, Vegas lines, rosters, injury reports, snap counts, Next Gen Stats and Pro Football Reference advanced stats. Updated ${esc(D.updated)}. Not betting advice.`;
+  $("foot").innerHTML = `Data from <a href="https://github.com/nflverse" style="color:inherit">nflverse</a>: play-by-play, schedules, Vegas lines, rosters, injury reports, snap counts, Next Gen Stats and Pro Football Reference advanced stats. Updated ${esc(D.updated)}. Not betting advice.<br>© 2026 Anthony Gombos. All rights reserved. The model, code and data on this site may not be copied, redistributed or resold without permission.`;
   loadWeek(); renderWeekOptions(); renderAll(); renderReport();
   $("weekFilter").addEventListener("change", (e) => { state.week = +e.target.value; loadWeek(); renderWeekOptions(); renderAll(); });
   $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
