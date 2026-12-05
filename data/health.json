@@ -1,6 +1,6 @@
 {
- "checked": "2026-12-05T04:50+00:00",
- "healthy": false,
+ "checked": "2026-12-05T04:52+00:00",
+ "healthy": true,
  "checks": {
   "predictions": {
    "ok": true,
@@ -11,8 +11,12 @@
    "detail": "800 players on ESPN's injury report"
   },
   "odds": {
-   "ok": false,
-   "detail": "odds.json missing"
+   "ok": true,
+   "detail": "prices from 2026-12-04T16:22:31+00:00 (13h old)"
+  },
+  "oddsCredits": {
+   "ok": true,
+   "detail": "457 credits left"
   },
   "site": {
    "ok": true,
