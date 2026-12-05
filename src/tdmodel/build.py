@@ -149,7 +149,7 @@ def vacated(df, games):
     # usage left behind by teammates who are not playing: for each team-game, players who appeared in the team's
     # previous three games but have no row in this one (injured, inactive, released). Their average share of the
     # team's expected touchdowns is "vacated", by position, and goes to whoever is left.
-    df = df[["game_id", "team", "playerId", "pos", "xShare", "goalShare", "upcoming", "season", "week"]]
+    df = df[["game_id", "team", "playerId", "pos", "xShare", "goalShare", "dropbacks", "upcoming", "season", "week"]].assign(dropbacks=lambda d: d["dropbacks"].fillna(0))
     outSet = set()
     for f in sorted(os.listdir(SEASONS)):
         if f.startswith("status_"):
@@ -167,7 +167,7 @@ def vacated(df, games):
             prev = hist[hist["n"].between(n - 3, n - 1)] if not game["upcoming"].any() else hist[hist["n"] >= hist["n"].max() - 2]
             if prev.empty:
                 continue
-            per = prev.groupby(["playerId", "pos"])[["xShare", "goalShare"]].sum() / prev["n"].nunique()
+            per = prev.groupby(["playerId", "pos"])[["xShare", "goalShare", "dropbacks"]].sum() / prev["n"].nunique()
             # only teammates who were actually unavailable that week count, the same rule the live board uses
             wk = int(game["week"].iloc[0])
             ids = per.index.get_level_values(0)
@@ -179,7 +179,9 @@ def vacated(df, games):
                 out_ = [(season, wk, pid) in outSet for pid in ids]
             gone = per[(~ids.isin(game["playerId"])) & np.array(out_, dtype=bool)]
             byPos = gone.groupby(level=1)[["xShare", "goalShare"]].sum()
-            out.append({"game_id": game["game_id"].iloc[0], "team": team, "vacAll": gone["xShare"].sum(),
+            # share of the team's recent dropbacks taken by quarterbacks who are out: about 1 when the starter is out
+            qbOut = gone["dropbacks"].sum() / max(per["dropbacks"].sum(), 1)
+            out.append({"game_id": game["game_id"].iloc[0], "team": team, "vacAll": gone["xShare"].sum(), "qbOut": qbOut,
                         **{f"vac_{p}": byPos["xShare"].get(p, 0.0) for p in ("QB", "RB", "WR", "TE")},
                         **{f"vacGoal_{p}": byPos["goalShare"].get(p, 0.0) for p in ("QB", "RB", "WR", "TE")}})
     return pd.DataFrame(out)

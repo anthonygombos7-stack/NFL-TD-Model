@@ -15,11 +15,13 @@ Metric: log loss (lower is better). Ship only if it improves and the change make
 | 2026-12-04 | Draft capital | 0.47667 -> 0.47672 | rejected |
 | 2026-12-04 | Richer per-play xTD (air yards, down, goal-to-go) | 0.47667 -> 0.47665 | rejected (noise) |
 | 2026-12-05 | Red-zone defense by position (red opps allowed + TD rate per red opp, by position) | 2016-26: 0.47667 -> 0.47668; 2026 only: 0.46972 -> 0.46950 (3,093 rows, within noise) | rejected |
+| 2026-12-05 | Starting QB out (qbOut = share of recent dropbacks by QBs ruled out) x receiving/rushing share; backup QB term | 0.47667 -> 0.47667 (-0.000005); starter-out games 0.43451 -> 0.43442 (4,082 rows). Old model overrated WR/TE with a backup by ~1.6/2.7 pts, new one underrates WRs ~0.9 pt | rejected (Vegas line already prices most of it) |
 | 2026-12-04 | 10,000 vs 5,000 simulations | sim noise only (~0.1 pt) | rejected |
 
 ## Ideas queue
 - Model + market blend (needs ~4 weeks in data/price_archive.json)
 - "Most bet on" test: do popular players (shortest FanDuel price in the game, FanDuel shading above other books, price shortening open->close) score less than their price says? Run `python -m research.popularity` (writes research/popularity.csv, grows weekly). Needs ~4 graded weeks (~1,000 rows). If a bucket misses the market by 2+ pts with n >= 300, test shade/move/favRank as model features or a bet filter.
+- Receiver-with-this-QB split: each WR/TE's xTD share in past games with the current starting QB vs overall, shrunk toward overall by games n/(n+4); build.py now writes qbOut per team-game to build on. Low priority: plain starter-out test showed little left after the Vegas line.
 - Recency: mix of halflives per feature group
 - Gradient boosting with monotone constraints
 - Two-minute / garbage-time usage weighting
