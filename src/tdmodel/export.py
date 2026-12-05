@@ -120,7 +120,7 @@ def exportSite():
     keep = (pred["prob"] >= 0.04) | (pred["tds"].fillna(0) > 0)
     for _, r in pred[keep].sort_values(["week", "prob"], ascending=[True, False]).iterrows():
         row = {"w": int(r["week"]), "id": r["playerId"], "g": r["game_id"], "t": r["team"], "o": r["opp"], "h": int(r["home"]),
-               "p": r["prob"], "x": r["expected"], "imp": r["implied"], "inj": text(r.get("injury")),
+               "p": r["prob"], "x": r["expected"], "imp": r["implied"], "inj": text(r.get("injury")), "injn": text(r.get("injuryNote")),
                **({"fd": (m := fanduel.get((r["game_id"], r["playerId"]), {})).get("fd"), "mk": m} if fanduel.get((r["game_id"], r["playerId"])) else {}),
                "td": None if pd.isna(r["tds"]) or r["upcoming"] == True else r["tds"],
                "stds": r["seasonTDs"], "sg": r["seasonGames"],

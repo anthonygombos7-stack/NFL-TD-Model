@@ -136,6 +136,24 @@ def downloadSnaps(season):
         snaps[snaps["offense_snaps"] > 0].to_csv(f"{SEASONS}snaps_{season}.csv", index=False)
     except RuntimeError:
         print("  no snap counts for", season)
+ESPN_INJURIES = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries"
+def downloadESPNInjuries():
+    # ESPN's league-wide injury report: updated within minutes of team reports and beat-writer news, unlike the
+    # nflverse injury file, which lags by up to a day. Saved as one row per listed player.
+    import json as _json
+    try:
+        data = _json.loads(fetch(ESPN_INJURIES))
+    except (RuntimeError, ValueError) as error:
+        print("  ESPN injuries unavailable", error)
+        return
+    rows = []
+    for team in data.get("injuries", []):
+        for i in team.get("injuries", []):
+            a = i.get("athlete", {})
+            rows.append({"team": team.get("displayName"), "name": a.get("displayName"), "position": (a.get("position") or {}).get("abbreviation"),
+                         "status": i.get("status"), "date": i.get("date"), "comment": i.get("shortComment")})
+    pd.DataFrame(rows).to_csv(RAW + "espn_injuries.csv", index=False)
+    print(f"ESPN injuries: {len(rows)} players listed")
 def downloadSupport(season):
     os.makedirs(RAW, exist_ok=True)
     open(RAW + "games.csv", "wb").write(fetch(GAMES_URL))
@@ -153,6 +171,7 @@ def downloadSupport(season):
         except RuntimeError:
             # early in the season these files may not exist yet
             pd.DataFrame().to_csv(RAW + name + ".csv", index=False)
+    downloadESPNInjuries()
     print("Downloaded schedule, players, rosters and injuries")
 def loadGames():
     return pd.read_csv(RAW + "games.csv")

@@ -364,7 +364,7 @@ function reasons(r, peers, week) {
   items.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
   const out = items.filter((it, i) => i < 5 || it.key === "usage" || it.key === "teammates").map((it) => ({ ...it, cls: Math.abs(it.v) < 0.04 ? "flat" : it.v > 0 ? "up" : "down" }));
   if (r.ret) out.unshift({ cls: "flat", text: `Returning: he hasn't played in his team's last few games, so his numbers are from before he left. Check his status and role before betting.` });
-  if (r.inj) out.unshift({ cls: "down", text: `Listed ${r.inj} on the injury report. The chance assumes he plays; if he's limited, his share drops.` });
+  if (r.inj) out.unshift({ cls: "down", text: `Listed ${r.inj} on the injury report.${r.injn ? ` ${r.injn}` : ""} The chance assumes he plays; if he's limited, his share drops.` });
   return out;
 }
 const ADV = [
@@ -560,7 +560,7 @@ function askContext(question) {
       fanduel: o != null ? fmtOdds(o) : null, edgePts: o != null ? +((r.p - implied(o)) * 100).toFixed(1) : null, kelly: k != null ? +(k * 100).toFixed(1) : null,
       market: r.mk?.mkt != null ? +(r.mk.mkt * 100).toFixed(1) : null, best: r.mk?.best ? `${fmtOdds(r.mk.best[0])} ${r.mk.best[1]}` : null,
       firstTD: sim ? +(sim.first * 100).toFixed(1) : null, fanduelFirstTD: r.mk?.fd1 != null ? fmtOdds(r.mk.fd1) : null,
-      topPlay: !isPlayed() && !topFlag(r), injury: r.inj || null, returning: !!r.ret, teammateOut: (r.vac || 0) > 0.04, weather: wxCond(r.wx),
+      topPlay: !isPlayed() && !topFlag(r), injury: r.inj || null, injuryNote: r.injn || null, returning: !!r.ret, teammateOut: (r.vac || 0) > 0.04, weather: wxCond(r.wx),
       redZoneShare: r.red != null ? +(r.red * 100).toFixed(0) : null, goalLineShare: r.goal != null ? +(r.goal * 100).toFixed(0) : null,
       snapShare: r.snap != null ? +(r.snap * 100).toFixed(0) : null, xTDperGame: r.xtd != null ? +r.xtd.toFixed(2) : null,
       seasonTDs: r.stds | 0, games: r.sg | 0, teamImpliedPts: r.imp != null ? +r.imp.toFixed(1) : null, result: r.td != null ? r.td : undefined };

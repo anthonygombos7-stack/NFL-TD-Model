@@ -180,6 +180,38 @@ def vacated(df, games):
                         **{f"vac_{p}": byPos["xShare"].get(p, 0.0) for p in ("QB", "RB", "WR", "TE")},
                         **{f"vacGoal_{p}": byPos["goalShare"].get(p, 0.0) for p in ("QB", "RB", "WR", "TE")}})
     return pd.DataFrame(out)
+ESPN_OUT = {"Out", "Injured Reserve", "Suspension", "Physically Unable to Perform", "Reserve"}
+def espnStatus():
+    # ESPN injury report matched to nflverse player ids by team and normalised name: {playerId: (status, note)}
+    try:
+        e = pd.read_csv(RAW + "espn_injuries.csv")
+    except (FileNotFoundError, pd.errors.EmptyDataError):
+        return {}
+    from src.tdmodel.odds import normName, teamAbbr
+    e = e[e["status"].notna() & (e["status"] != "Active")]
+    e["abbr"] = e["team"].map(teamAbbr)
+    e["key"] = e["name"].map(normName)
+    names = []
+    try:
+        r = pd.read_csv(RAW + "weekly_rosters.csv")
+        r = r[r["week"] == r["week"].max()]
+        names.append(pd.DataFrame({"id": r["gsis_id"], "team": r["team"], "key": r["full_name"].map(normName)}))
+    except (FileNotFoundError, pd.errors.EmptyDataError, KeyError):
+        pass
+    p = pd.read_csv(RAW + "players.csv")
+    names.append(pd.DataFrame({"id": p["gsis_id"], "team": p["latest_team"], "key": p["display_name"].map(normName)}))
+    lookup = pd.concat(names).dropna().drop_duplicates(["team", "key"])
+    m = e.merge(lookup, left_on=["abbr", "key"], right_on=["team", "key"], how="inner")
+    return {row["id"]: (row["status"], row["comment"] if isinstance(row["comment"], str) else None) for _, row in m.iterrows()}
+def addESPNOuts(espn, season, week):
+    # players ESPN has Out or on IR count as unavailable this week, so their usage goes to teammates (see vacated)
+    path = f"{SEASONS}status_{season}.csv"
+    outs = [pid for pid, (st, _) in espn.items() if st in ESPN_OUT]
+    if not outs or not os.path.exists(path):
+        return
+    st = pd.read_csv(path)
+    add = pd.DataFrame({"week": week, "gsis_id": outs, "why": "ESPN"})
+    pd.concat([st, add]).drop_duplicates(["week", "gsis_id"]).to_csv(path, index=False)
 def upcomingPlayers(df, games):
     # who gets a row for each game left this season: on the latest weekly roster, active, a skill position,
     # with a carry, target or dropback in one of his team's last four games, and not ruled out for next week
@@ -212,10 +244,18 @@ def upcomingPlayers(df, games):
         status = injuries.drop_duplicates("gsis_id", keep="last").set_index("gsis_id")["report_status"].to_dict()
     except (pd.errors.EmptyDataError, KeyError):
         pass
+    # ESPN's report is fresher than the nflverse file, so it wins for next week; Out, IR and suspensions come off the board
+    espn = espnStatus()
+    for pid, (st, _) in espn.items():
+        status[pid] = "Out" if st in ESPN_OUT else st
+    addESPNOuts(espn, season, week)
     rows = upcoming.merge(pool, on="team")
     nextWeek = rows["week"] == week
     rows.loc[nextWeek, "injury"] = rows.loc[nextWeek, "playerId"].map(status)
-    rows = rows[rows["injury"] != "Out"]
+    rows.loc[nextWeek, "injuryNote"] = rows.loc[nextWeek, "playerId"].map(lambda pid: espn.get(pid, (None, None))[1])
+    # IR and suspensions last beyond next week
+    longOut = {pid for pid, (st, _) in espn.items() if st in ESPN_OUT - {"Out"}}
+    rows = rows[(rows["injury"] != "Out") & ~rows["playerId"].isin(longOut)]
     return rows, week
 def buildFeatures():
     games = gameTable()
@@ -229,7 +269,7 @@ def buildFeatures():
     if len(nextRows):
         nextRows = nextRows.assign(upcoming=True)
         df = pd.concat([df, nextRows[["game_id", "team", "opp", "playerId", "name", "pos", "season", "week", "date", "home", "implied", "oppImplied",
-                                      "spread", "total_line", "roof", "game_type", "temp", "wind", "rain", "snow", "rainChance", "forecast", "lineEstimated", "upcoming", "injury", "fullName", "returning"]]], ignore_index=True)
+                                      "spread", "total_line", "roof", "game_type", "temp", "wind", "rain", "snow", "rainChance", "forecast", "lineEstimated", "upcoming", "injury", "injuryNote", "fullName", "returning"]]], ignore_index=True)
     df = df.sort_values(["playerId", "date"]).reset_index(drop=True)
     # each upcoming game reads the player's state after his last played game, so future weeks share the same usage averages
     df["anchor"] = (~df["upcoming"]).astype(int).groupby(df["playerId"]).cumsum()
