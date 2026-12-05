@@ -533,19 +533,19 @@ function renderBets() {
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
 const askState = { history: [] };
 const geminiKey = () => store.get("geminiKey", "");
-async function geminiModel(key) {
-  // pick the newest stable "flash" model this key can use (names change over time), remembered per device
+async function geminiModels(key) {
+  // Google's always-current free-tier aliases first; then other plain flash models this key lists. Newer names can be
+  // paid-only or retired for new users, so askSend falls through this list on a 404 or 429 and remembers what worked.
   const saved = store.get("geminiModel", "");
-  if (saved) return saved;
-  const r = await fetch(`${GEMINI}/models?key=${encodeURIComponent(key)}&pageSize=200`);
-  if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? "That key wasn't accepted. Check it and save it again." : `Gemini error ${r.status}`);
-  const models = (await r.json()).models || [];
-  const ok = models.filter((m) => (m.supportedGenerationMethods || []).includes("generateContent") && /flash/.test(m.name) && !/lite|image|tts|audio|live|thinking|embed/.test(m.name));
-  const stable = ok.filter((m) => !/preview|exp/.test(m.name));
-  const pick = (stable.length ? stable : ok).map((m) => m.name).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
-  if (!pick) throw new Error("No usable Gemini model found for this key.");
-  store.set("geminiModel", pick);
-  return pick;
+  let listed = [];
+  try {
+    const r = await fetch(`${GEMINI}/models?key=${encodeURIComponent(key)}&pageSize=200`);
+    if (r.status === 400 || r.status === 403) throw new Error("That key wasn't accepted. Check it and save it again.");
+    listed = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => m.name);
+  } catch (err) { if (/key wasn't/.test(err.message)) throw err; }
+  const prefer = ["models/gemini-flash-latest", "models/gemini-flash-lite-latest"];
+  const others = listed.filter((n) => /flash/.test(n) && !/image|tts|audio|live|omni|preview|exp|embed/.test(n) && !prefer.includes(n));
+  return [...new Set([saved, ...prefer.filter((n) => !listed.length || listed.includes(n)), ...others])].filter(Boolean);
 }
 function askContext(question) {
   // compact snapshot of the selected week: every priced player plus anyone named in the question
@@ -588,16 +588,20 @@ async function askSend(question) {
   askState.history.push({ role: "user", text: question }, { role: "model", text: "Thinking…" });
   askRender(); $("askInput").value = ""; $("askSend").disabled = true;
   try {
-    const model = await geminiModel(key);
+    const models = await geminiModels(key);
     const turns = askState.history.slice(0, -1).slice(-8);
     const contents = turns.map((m, i) => ({ role: m.role, parts: [{ text: i === turns.length - 1 ? `Data (JSON):\n${JSON.stringify(askContext(question))}\n\nQuestion: ${m.text}` : m.text }] }));
-    const r = await fetch(`${GEMINI}/${model}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: ASK_SYSTEM }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 900 } }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      if (r.status === 404) store.set("geminiModel", "");
-      throw new Error(r.status === 429 ? "Free-tier limit reached for now. Try again in a minute (or tomorrow if it's the daily limit)." : (j.error?.message || `Gemini error ${r.status}`));
+    let r, j = {}, limited = false;
+    for (const model of models) {
+      r = await fetch(`${GEMINI}/${model}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: ASK_SYSTEM }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 900 } }) });
+      j = await r.json().catch(() => ({}));
+      if (r.ok) { store.set("geminiModel", model); break; }
+      if (r.status === 429) limited = true;
+      if (r.status !== 404 && r.status !== 429 && r.status !== 400) break;
+      if (store.get("geminiModel", "") === model) store.set("geminiModel", "");
     }
+    if (!r || !r.ok) throw new Error(limited ? "Free-tier limit reached for now. Try again in a minute (or tomorrow if it's the daily limit)." : (j.error?.message || `Gemini error ${r ? r.status : ""}`));
     const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim() || "No answer came back. Try rephrasing.";
     askState.history[askState.history.length - 1].text = text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "");
   } catch (err) {
