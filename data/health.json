@@ -1,10 +1,10 @@
 {
- "checked": "2026-12-05T06:09+00:00",
+ "checked": "2026-12-05T07:33+00:00",
  "healthy": true,
  "checks": {
   "predictions": {
    "ok": true,
-   "detail": "337 players priced for week 13"
+   "detail": "338 players priced for week 13"
   },
   "injuries": {
    "ok": true,
@@ -12,7 +12,7 @@
   },
   "odds": {
    "ok": true,
-   "detail": "prices from 2026-12-04T16:22:31+00:00 (14h old)"
+   "detail": "prices from 2026-12-04T16:22:31+00:00 (15h old)"
   },
   "oddsCredits": {
    "ok": true,
