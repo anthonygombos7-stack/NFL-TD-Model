@@ -125,6 +125,9 @@ th:first-child, td:first-child { text-align: left; }
 .logbet { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 .logbet input { width: 90px; text-align: right; }
 #askLog { max-height: min(60vh, 560px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-right: 4px; }
+#defTable th { cursor: pointer; }
+#defTable th[aria-sort] { color: var(--ink); }
+.rk { color: var(--muted); font-size: 12px; margin-left: 3px; }
 .askchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .askrow { display: flex; gap: 8px; margin-top: 8px; }
 .askrow input { flex: 1; font: 16px var(--body); padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); min-height: 44px; }
@@ -184,6 +187,9 @@ th:first-child, td:first-child { text-align: left; }
 .logbet { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 .logbet input { width: 90px; text-align: right; }
 #askLog { max-height: min(60vh, 560px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-right: 4px; }
+#defTable th { cursor: pointer; }
+#defTable th[aria-sort] { color: var(--ink); }
+.rk { color: var(--muted); font-size: 12px; margin-left: 3px; }
 .askchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .askrow { display: flex; gap: 8px; margin-top: 8px; }
 .askrow input { flex: 1; font: 16px var(--body); padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); min-height: 44px; }
@@ -214,6 +220,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
       <button role="tab" data-view="games">By game</button>
       <button role="tab" data-view="last">Results</button>
       <button role="tab" data-view="bets">My bets</button>
+      <button role="tab" data-view="defense">Defense</button>
       <button role="tab" data-view="ask">Ask</button>
       <button role="tab" data-view="report">Model report</button>
     </nav>
@@ -273,6 +280,21 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
       <textarea id="betBackup" rows="4" style="width:100%;font:13px monospace;margin-top:6px" aria-label="Backup text"></textarea>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="chip" id="betCopy">Copy backup</button><button class="chip" id="betRestore">Restore from text above</button><span class="note" id="betMsg" style="margin:6px 0 0"></span></div>
     </details>
+  </section>
+  <section id="view-defense" hidden>
+    <h2>Defense rankings</h2>
+    <p class="lede">How every defense has held up this season. Rank 1 is the softest defense (best matchup for scorers), 32 the toughest. Tap a column to sort. The model already uses these, weighted toward recent games.</p>
+    <div class="filters" id="defFilters">
+      <button class="chip" data-def="all" aria-pressed="true">All</button>
+      <button class="chip" data-def="RB" aria-pressed="false">vs RB</button>
+      <button class="chip" data-def="WR" aria-pressed="false">vs WR</button>
+      <button class="chip" data-def="TE" aria-pressed="false">vs TE</button>
+      <button class="chip" data-def="QB" aria-pressed="false">vs QB</button>
+      <button class="chip" data-def="run" aria-pressed="false">vs run</button>
+      <button class="chip" data-def="pass" aria-pressed="false">vs pass</button>
+    </div>
+    <div class="panel scroll"><table id="defTable"></table></div>
+    <p class="note">TDs/g: touchdowns allowed per game to that position. xTD/g: touchdowns an average defense would allow from the chances it gave up (the more stable number). EPA/play: points added per run or pass allowed (higher is worse for the defense). RZ: red-zone trips allowed per game and the share that became touchdowns. Last 4: total TDs allowed per game over the last 4 games.</p>
   </section>
   <section id="view-ask" hidden>
     <h2>Ask the assistant</h2>

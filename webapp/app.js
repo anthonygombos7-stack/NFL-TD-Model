@@ -615,12 +615,33 @@ async function askSend(question) {
   // keep the newest answer in view, starting from its top
   const last = $("askLog").lastElementChild; if (last) $("askLog").scrollTop = last.offsetTop - $("askLog").offsetTop - 8;
 }
+// ---------- Defense rankings: rank 1 = softest (most allowed), 32 = toughest ----------
+const DEF_COLS = {
+  all: [["pts", "Pts/g", 1], ["RB", "RB TDs/g", 2], ["WR", "WR TDs/g", 2], ["TE", "TE TDs/g", 2], ["QB", "QB TDs/g", 2], ["rzRate", "RZ TD%", "%"], ["form", "Last 4 TDs/g", 1]],
+  RB: [["RB", "RB TDs/g", 2], ["xRB", "RB xTD/g", 2], ["rushEPA", "Rush EPA/play", 3], ["rzRate", "RZ TD%", "%"]],
+  WR: [["WR", "WR TDs/g", 2], ["xWR", "WR xTD/g", 2], ["passEPA", "Pass EPA/play", 3], ["rzRate", "RZ TD%", "%"]],
+  TE: [["TE", "TE TDs/g", 2], ["xTE", "TE xTD/g", 2], ["passEPA", "Pass EPA/play", 3], ["rzRate", "RZ TD%", "%"]],
+  QB: [["QB", "QB TDs/g", 2], ["xQB", "QB xTD/g", 2], ["rushEPA", "Rush EPA/play", 3], ["rzRate", "RZ TD%", "%"]],
+  run: [["rushEPA", "Rush EPA/play", 3], ["RB", "RB TDs/g", 2], ["xRB", "RB xTD/g", 2], ["rzTrips", "RZ trips/g", 1]],
+  pass: [["passEPA", "Pass EPA/play", 3], ["WR", "WR TDs/g", 2], ["TE", "TE TDs/g", 2], ["rzTrips", "RZ trips/g", 1]],
+};
+const defState = { view: "all", sort: null };
+function renderDefense() {
+  const rows = D.defense || []; if (!rows.length) { $("defTable").innerHTML = `<tr><td class="note">No games played yet.</td></tr>`; return; }
+  const cols = DEF_COLS[defState.view]; const sortKey = defState.sort && cols.some((c) => c[0] === defState.sort) ? defState.sort : cols[0][0];
+  const rank = {}; cols.forEach(([k]) => { const order = rows.filter((r) => r[k] != null).slice().sort((a, b) => b[k] - a[k]); rank[k] = Object.fromEntries(order.map((r, i) => [r.team, i + 1])); });
+  const fmt = (v, d) => v == null ? "–" : d === "%" ? pct(v) : v.toFixed(d);
+  const opp = {}; D.games.filter((g) => g.week === (D.nextWeek || state.week)).forEach((g) => { opp[g.home] = g.away; opp[g.away] = g.home; });
+  const sorted = rows.slice().sort((a, b) => (rank[sortKey][a.team] ?? 99) - (rank[sortKey][b.team] ?? 99));
+  $("defTable").innerHTML = `<tr><th>Defense</th>${cols.map(([k, label]) => `<th data-defsort="${k}" ${k === sortKey ? 'aria-sort="ascending"' : ""}>${label}</th>`).join("")}<th>Faces next</th></tr>` +
+    sorted.map((r) => `<tr><td>${esc(team(r.team))}</td>${cols.map(([k, , d]) => `<td>${fmt(r[k], d)}<span class="rk">${rank[k][r.team] ?? ""}</span></td>`).join("")}<td>${esc(opp[r.team] || "bye")}</td></tr>`).join("");
+}
 function closeReport() { $("drawer").hidden = true; document.body.style.overflow = ""; }
 // ---------- wiring ----------
-function renderAll() { renderBoard(); renderSlip(); renderGames(); renderResults(); renderTrack(); renderBets(); }
+function renderAll() { renderBoard(); renderSlip(); renderGames(); renderResults(); renderTrack(); renderBets(); renderDefense(); }
 function show(view) {
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.view === view));
-  ["board", "games", "last", "bets", "ask", "report"].forEach((v) => { $("view-" + v).hidden = v !== view; });
+  ["board", "games", "last", "bets", "defense", "ask", "report"].forEach((v) => { $("view-" + v).hidden = v !== view; });
   if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
 }
 function boot() {
@@ -658,6 +679,9 @@ function boot() {
     if (e.target.closest("[data-close]")) closeReport();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("drawer").hidden) closeReport(); });
+  // defense tab
+  $("defFilters").addEventListener("click", (e) => { const b = e.target.closest("[data-def]"); if (!b) return; defState.view = b.dataset.def; defState.sort = null; document.querySelectorAll("[data-def]").forEach((c) => c.setAttribute("aria-pressed", c === b)); renderDefense(); });
+  $("defTable").addEventListener("click", (e) => { const th = e.target.closest("[data-defsort]"); if (th) { defState.sort = th.dataset.defsort; renderDefense(); } });
   // assistant
   askRender();
   $("askForm").addEventListener("submit", (e) => { e.preventDefault(); askSend($("askInput").value); });
@@ -695,8 +719,8 @@ function boot() {
   });
   $("slip").addEventListener("change", (e) => { if (e.target.id === "slipOdds") { const o = parseOdds(e.target.value); state.slipOdds = o == null ? "" : fmtOdds(o); renderSlip(); } });
   const start = location.hash.slice(1);
-  show(["board", "games", "last", "bets", "ask", "report"].includes(start) ? start : "board");
-  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["board", "games", "last", "bets", "ask", "report"].includes(v)) show(v); });
+  show(["board", "games", "last", "bets", "defense", "ask", "report"].includes(start) ? start : "board");
+  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["board", "games", "last", "bets", "defense", "ask", "report"].includes(v)) show(v); });
 }
 boot();
 }

@@ -88,6 +88,32 @@ def simParams():
             "check": {"anytimeGap": v.get("anytimeGap"), "twoPlus": v.get("twoPlus"), "pairs": {k: v["pairs"][k] for k in ("same all", "opp all", "same RB-RB") if k in v.get("pairs", {})}}}
     except FileNotFoundError:
         return None
+def defenseTable(season):
+    # season-to-date defense: touchdowns and expected touchdowns allowed per game to each position, EPA allowed per run
+    # and per pass, red-zone trips and touchdown rate allowed, points allowed; the last 4 games of TDs allowed for form
+    feats = pd.read_csv(DATA + "features.csv", low_memory=False)
+    f = feats[(feats["season"] == season) & (feats["upcoming"] == False)]
+    games = f.groupby("opp")["game_id"].nunique()
+    allowed = f.groupby(["opp", "pos"])[["tds", "xTD"]].sum().unstack("pos", fill_value=0).div(games, axis=0)
+    last4 = f[f["game_id"].isin(f.sort_values("date").groupby("opp")["game_id"].unique().map(lambda g: list(g)[-4:]).explode())]
+    form = last4.groupby("opp")["tds"].sum() / last4.groupby("opp")["game_id"].nunique()
+    tg = pd.read_csv(f"data/seasons/team_games_{season}.csv").groupby("opp").sum(numeric_only=True)
+    sched = pd.read_csv(RAW + "games.csv")
+    sched = sched[(sched["season"] == season) & sched["home_score"].notna()]
+    pa = pd.concat([sched[["home_team", "away_score"]].set_axis(["team", "pts"], axis=1), sched[["away_team", "home_score"]].set_axis(["team", "pts"], axis=1)]).groupby("team")["pts"].mean()
+    rows = []
+    for t in sorted(games.index):
+        g = tg.loc[t] if t in tg.index else None
+        row = {"team": t, "games": int(games[t]), "pts": pa.get(t), "form": form.get(t),
+               "rushEPA": g["rushEPA"] / g["rushPlays"] if g is not None and g["rushPlays"] else None,
+               "passEPA": g["passEPA"] / g["passPlays"] if g is not None and g["passPlays"] else None,
+               "rzTrips": g["rzTrips"] / games[t] if g is not None else None,
+               "rzRate": g["rzTDs"] / g["rzTrips"] if g is not None and g["rzTrips"] else None}
+        for p in ("RB", "WR", "TE", "QB"):
+            row[p] = allowed[("tds", p)].get(t, 0.0) if ("tds", p) in allowed.columns else 0.0
+            row["x" + p] = allowed[("xTD", p)].get(t, 0.0) if ("xTD", p) in allowed.columns else 0.0
+        rows.append(row)
+    return rows
 def exportSite():
     with open(DATA + "model_report.json") as f:
         report = json.load(f)
@@ -169,7 +195,7 @@ def exportSite():
                          "predicted": g["prob"].sum(), "scorers": int((g["tds"] > 0).sum())})
         weeks.append(item)
     data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
-            "teamNames": TEAM_NAMES, "missing": missing, "sim": simParams(), "track": track,
+            "teamNames": TEAM_NAMES, "missing": missing, "sim": simParams(), "track": track, "defense": defenseTable(season),
             "odds": {"fetched": odds.get("fetched"), "remaining": odds.get("remaining"), "matched": sum(v.get("fd") is not None for v in fanduel.values()),
                      "books": len({p.get("book", "fanduel") for p in odds.get("prices", [])})} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
     with open(OUTPUT, "w") as f:
