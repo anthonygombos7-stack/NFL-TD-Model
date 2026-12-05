@@ -529,12 +529,88 @@ function renderBets() {
      <td><button class="chip" data-delbet="${esc(b.id)}" aria-label="Delete bet" style="min-height:28px;padding:2px 10px">×</button></td></tr>`).join("");
   $("betBackup").value = JSON.stringify(loadBets());
 }
+// ---------- Ask: an expert assistant on Google's free Gemini tier, with this week's numbers as its only source ----------
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
+const askState = { history: [] };
+const geminiKey = () => store.get("geminiKey", "");
+async function geminiModel(key) {
+  // pick the newest stable "flash" model this key can use (names change over time), remembered per device
+  const saved = store.get("geminiModel", "");
+  if (saved) return saved;
+  const r = await fetch(`${GEMINI}/models?key=${encodeURIComponent(key)}&pageSize=200`);
+  if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? "That key wasn't accepted. Check it and save it again." : `Gemini error ${r.status}`);
+  const models = (await r.json()).models || [];
+  const ok = models.filter((m) => (m.supportedGenerationMethods || []).includes("generateContent") && /flash/.test(m.name) && !/lite|image|tts|audio|live|thinking|embed/.test(m.name));
+  const stable = ok.filter((m) => !/preview|exp/.test(m.name));
+  const pick = (stable.length ? stable : ok).map((m) => m.name).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
+  if (!pick) throw new Error("No usable Gemini model found for this key.");
+  store.set("geminiModel", pick);
+  return pick;
+}
+function askContext(question) {
+  // compact snapshot of the selected week: every priced player plus anyone named in the question
+  const rows = (byWeek[state.week] || []);
+  const q = question.toLowerCase();
+  const named = rows.filter((r) => { const n = (P[r.id]?.name || "").toLowerCase(); const last = n.split(" ").slice(-1)[0]; return n && (q.includes(n) || (last.length > 3 && q.includes(last))); });
+  const pool = [...new Set([...rows.slice(0, 70), ...named])];
+  const players = pool.map((r) => {
+    const o = priceOf(r), sim = simGame(r.g)?.players?.[r.id];
+    const k = o != null ? (r.p - implied(o)) / (1 - implied(o)) : null;
+    return { name: P[r.id]?.name, pos: P[r.id]?.pos, team: r.t, opp: r.o, home: !!r.h, chance: +(r.p * 100).toFixed(1), fair: fair(r.p),
+      fanduel: o != null ? fmtOdds(o) : null, edgePts: o != null ? +((r.p - implied(o)) * 100).toFixed(1) : null, kelly: k != null ? +(k * 100).toFixed(1) : null,
+      market: r.mk?.mkt != null ? +(r.mk.mkt * 100).toFixed(1) : null, best: r.mk?.best ? `${fmtOdds(r.mk.best[0])} ${r.mk.best[1]}` : null,
+      firstTD: sim ? +(sim.first * 100).toFixed(1) : null, fanduelFirstTD: r.mk?.fd1 != null ? fmtOdds(r.mk.fd1) : null,
+      topPlay: !isPlayed() && !topFlag(r), injury: r.inj || null, returning: !!r.ret, teammateOut: (r.vac || 0) > 0.04, weather: wxCond(r.wx),
+      redZoneShare: r.red != null ? +(r.red * 100).toFixed(0) : null, goalLineShare: r.goal != null ? +(r.goal * 100).toFixed(0) : null,
+      snapShare: r.snap != null ? +(r.snap * 100).toFixed(0) : null, xTDperGame: r.xtd != null ? +r.xtd.toFixed(2) : null,
+      seasonTDs: r.stds | 0, games: r.sg | 0, teamImpliedPts: r.imp != null ? +r.imp.toFixed(1) : null, result: r.td != null ? r.td : undefined };
+  });
+  const games = D.games.filter((g) => g.week === state.week).map((g) => ({ game: `${g.away} @ ${g.home}`, kickoff: kickoff(g), spread: g.spread, total: g.total, weather: wxText(g) || null }));
+  const slip = state.slip.map((id) => P[id]?.name);
+  return { season: D.season, week: state.week, weekStatus: weekInfo[state.week]?.status, pricesPulled: D.odds?.fetched || null, games, players, mySlip: slip };
+}
+const ASK_SYSTEM = `You are an expert NFL anytime touchdown handicapper inside the NFL TD PowerScore app. Use ONLY the JSON data provided; it is this week's model output. Never invent stats, injuries or prices; if something isn't in the data, say you don't have it.
+How to read the data: chance = the model's probability he scores a TD (rushing, receiving, return). fanduel = FanDuel American odds; edgePts = model chance minus FanDuel's implied chance in percentage points; kelly = edge / (1 - implied), the app's ranking that weights edge by how likely he is to score; market = median chance across other sportsbooks (includes book margin, so it runs a few points high); topPlay = passes the app's filters (20%+ chance, 2+ pts edge, no injury tag, not just back, books not 10+ pts below the model). A model chance far above the market often means news the model hasn't seen. firstTD = chance of scoring the game's first TD from 5,000 simulations (runs a bit high: defensive and special-teams TDs aren't included). Same-team players cannibalize each other's TDs (two RBs on one team hit together about 12% less often than multiplied odds); opponents in the same game rise together in shootouts.
+Style: direct and practical, like a sharp friend. Lead with the answer, then 2-4 short reasons with the numbers. Compare players side by side when asked. For parlays, prefer legs with positive edge, avoid stacking same-team RBs, and give the combined model chance and fair odds. Keep answers under 180 words unless asked for more. No markdown tables; short lines are fine. Never promise wins; this is not betting advice, and mention bankroll discipline only if the user asks about stake size.`;
+function askRender() {
+  if (!/github\.io$/.test(location.hostname) && location.protocol !== "file:") {
+    // the pinned Claude copy can't reach outside services, so the assistant lives in the live app only
+    $("askSetup").hidden = true; $("askForm").hidden = true; $("askChips").hidden = true;
+    $("askLog").innerHTML = `<p class="note">The assistant works in the live app: <a href="https://anthonygombos7-stack.github.io/NFL-TD-Model/#ask" style="color:var(--turf)">open it here</a>.</p>`;
+    return;
+  }
+  $("askLog").innerHTML = askState.history.map((m) => `<div class="msg ${m.role === "user" ? "me" : "ai"}">${esc(m.text)}</div>`).join("") || `<p class="note">Ask anything about this week's players.</p>`;
+  $("askSetup").hidden = !!geminiKey();
+}
+async function askSend(question) {
+  question = question.trim(); if (!question) return;
+  const key = geminiKey(); if (!key) { $("askSetup").hidden = false; $("askKeyMsg").textContent = "Add your free key first."; return; }
+  askState.history.push({ role: "user", text: question }, { role: "model", text: "Thinking…" });
+  askRender(); $("askInput").value = ""; $("askSend").disabled = true;
+  try {
+    const model = await geminiModel(key);
+    const turns = askState.history.slice(0, -1).slice(-8);
+    const contents = turns.map((m, i) => ({ role: m.role, parts: [{ text: i === turns.length - 1 ? `Data (JSON):\n${JSON.stringify(askContext(question))}\n\nQuestion: ${m.text}` : m.text }] }));
+    const r = await fetch(`${GEMINI}/${model}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: ASK_SYSTEM }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 900 } }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      if (r.status === 404) store.set("geminiModel", "");
+      throw new Error(r.status === 429 ? "Free-tier limit reached for now. Try again in a minute (or tomorrow if it's the daily limit)." : (j.error?.message || `Gemini error ${r.status}`));
+    }
+    const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim() || "No answer came back. Try rephrasing.";
+    askState.history[askState.history.length - 1].text = text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "");
+  } catch (err) {
+    askState.history[askState.history.length - 1].text = "⚠ " + (err.message || "Something went wrong.");
+  }
+  $("askSend").disabled = false; askRender();
+}
 function closeReport() { $("drawer").hidden = true; document.body.style.overflow = ""; }
 // ---------- wiring ----------
 function renderAll() { renderBoard(); renderSlip(); renderGames(); renderResults(); renderTrack(); renderBets(); }
 function show(view) {
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.view === view));
-  ["board", "games", "last", "bets", "report"].forEach((v) => { $("view-" + v).hidden = v !== view; });
+  ["board", "games", "last", "bets", "ask", "report"].forEach((v) => { $("view-" + v).hidden = v !== view; });
   if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
 }
 function boot() {
@@ -572,6 +648,12 @@ function boot() {
     if (e.target.closest("[data-close]")) closeReport();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("drawer").hidden) closeReport(); });
+  // assistant
+  askRender();
+  $("askForm").addEventListener("submit", (e) => { e.preventDefault(); askSend($("askInput").value); });
+  $("askChips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) askSend(b.textContent); });
+  $("askSaveKey").addEventListener("click", () => { const k = $("askKey").value.trim(); if (!k) return; store.set("geminiKey", k); store.set("geminiModel", ""); $("askKey").value = ""; $("askKeyMsg").textContent = "Saved on this device."; askRender(); });
+  $("askForget").addEventListener("click", () => { store.set("geminiKey", ""); store.set("geminiModel", ""); askRender(); });
   // logging bets
   document.addEventListener("click", (e) => {
     const single = e.target.closest("[data-logsingle]");
@@ -603,8 +685,8 @@ function boot() {
   });
   $("slip").addEventListener("change", (e) => { if (e.target.id === "slipOdds") { const o = parseOdds(e.target.value); state.slipOdds = o == null ? "" : fmtOdds(o); renderSlip(); } });
   const start = location.hash.slice(1);
-  show(["board", "games", "last", "bets", "report"].includes(start) ? start : "board");
-  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["board", "games", "last", "bets", "report"].includes(v)) show(v); });
+  show(["board", "games", "last", "bets", "ask", "report"].includes(start) ? start : "board");
+  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["board", "games", "last", "bets", "ask", "report"].includes(v)) show(v); });
 }
 boot();
 }
