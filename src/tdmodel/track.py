@@ -11,6 +11,9 @@ from src.tdmodel.odds import implied
 # After the game the play is graded: profit on a $100 bet, and closing-line value (did the price move toward the model?).
 # A player who doesn't play is void, as FanDuel voids it.
 TRACK = DATA + "track.json"
+# every priced player's last price before kickoff (FanDuel, the other books' median, the model's chance), graded after the
+# game: our own odds history, built for free, for testing later whether blending the model with the market beats it alone
+ARCHIVE = DATA + "price_archive.json"
 STAKE = 100
 RULES = {"minChance": 0.2, "minEdge": 0.02, "maxModelOverMarket": 0.10}
 def load():
@@ -74,7 +77,30 @@ def updateTrack(pred, prices):
     track["updated"] = stamp
     with open(TRACK, "w") as f:
         json.dump(track, f, indent=1, sort_keys=True)
+    archivePrices(pred, prices, started, stamp, games)
     return track
+def archivePrices(pred, prices, started, stamp, games):
+    arc = {}
+    if os.path.exists(ARCHIVE):
+        with open(ARCHIVE) as f:
+            arc = json.load(f)
+    # keep overwriting each player's snapshot until kickoff, so what remains is the last pre-game price
+    for _, r in pred[pred["upcoming"] == True].iterrows():
+        m = prices.get((r["game_id"], r["playerId"]))
+        if not m or started(r["game_id"]):
+            continue
+        arc[f"{r['game_id']}|{r['playerId']}"] = {"season": int(r["season"]), "week": int(r["week"]), "pos": r["pos"], "prob": round(float(r["prob"]), 4),
+                                                  "fd": m.get("fd"), "mkt": None if m.get("mkt") is None else round(m["mkt"], 4), "n": m.get("n"),
+                                                  "fd1": m.get("fd1"), "at": stamp}
+    played = pred[pred["upcoming"] != True].set_index(["game_id", "playerId"])
+    for key, a in arc.items():
+        if "td" in a:
+            continue
+        gid, pid = key.split("|")
+        if gid in games.index and not pd.isna(games.loc[gid, "home_score"]):
+            a["td"] = int(played.loc[(gid, pid), "tds"]) if (gid, pid) in played.index else None
+    with open(ARCHIVE, "w") as f:
+        json.dump(arc, f, separators=(",", ":"), sort_keys=True)
 def summary(track):
     plays = list(track["plays"].values())
     graded = [p for p in plays if p.get("result") in ("won", "lost")]

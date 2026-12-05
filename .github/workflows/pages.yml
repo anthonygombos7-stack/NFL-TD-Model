@@ -41,11 +41,11 @@ jobs:
           ODDS_REFRESH_HOURS: ${{ vars.ODDS_REFRESH_HOURS || '' }}
       - name: Save the track record
         run: |
-          if ! git diff --quiet -- data/track.json 2>/dev/null || [ -n "$(git ls-files --others --exclude-standard data/track.json)" ]; then
+          if ! git diff --quiet -- data/track.json data/price_archive.json 2>/dev/null || [ -n "$(git ls-files --others --exclude-standard data/track.json data/price_archive.json)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/track.json
-            git commit -m "Update Top plays track record"
+            git add data/track.json data/price_archive.json
+            git commit -m "Update Top plays track record and price archive"
             git pull --rebase --autostash origin main || true
             git push || echo "track record push failed, will retry next run"
           fi
