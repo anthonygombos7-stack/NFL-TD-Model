@@ -298,8 +298,8 @@ function renderResults() {
   ].map(([b, s]) => `<div class="panel stat"><b>${b}</b><span>${s}</span></div>`).join("");
   $("lastTable").innerHTML = `<tr><th>Top 25 picks</th><th>Chance</th><th>Scored</th></tr>` + list.slice(0, 25).map((r) =>
     `<tr data-open="${esc(r.id)}" style="cursor:pointer"><td>${esc(name(r.id))} <span class="sub">${esc(P[r.id]?.pos)} ${esc(r.t)}</span></td><td>${pct(r.p)}</td><td>${result(r)}</td></tr>`).join("");
-  $("weeksTable").innerHTML = `<tr><th>Week</th><th>Top 10 hit</th><th>Expected</th><th>Scorers</th><th>Expected</th></tr>` + D.weeks.filter((x) => x.status === "played").reverse().map((x) =>
-    `<tr><td>Week ${x.week}</td><td>${x.topHits}</td><td>${(x.topPredicted * 10).toFixed(1)}</td><td>${x.scorers}</td><td>${x.predicted.toFixed(0)}</td></tr>`).join("");
+  $("weeksTable").innerHTML = `<tr><th>Week</th><th>Top 10 hit</th><th>Expected</th><th>Scorers</th><th>Expected</th><th title="Lower is better; backtest average is about 0.477">Log loss</th></tr>` + D.weeks.filter((x) => x.status === "played").reverse().map((x) =>
+    `<tr><td>Week ${x.week}</td><td>${x.topHits}</td><td>${(x.topPredicted * 10).toFixed(1)}</td><td>${x.scorers}</td><td>${x.predicted.toFixed(0)}</td><td>${x.logLoss != null ? x.logLoss.toFixed(3) : "–"}</td></tr>`).join("");
 }
 function renderReport() {
   const R = D.report;
@@ -317,6 +317,33 @@ function renderReport() {
     R.versions.slice().sort((a, b) => a.logLoss - b.logLoss).map((v) =>
       `<tr><td>${kinds[v.kind]}${v.kind === R.chosen.kind && v.halflife === R.chosen.halflife ? " <span class=\"hit\">used</span>" : ""}</td><td>${v.halflife}</td><td>${v.logLoss.toFixed(4)}</td></tr>`).join("") +
     Object.entries(base).map(([k, v]) => `<tr><td>${esc(k)}</td><td>–</td><td>${v.toFixed(4)}</td></tr>`).join("");
+  renderTransparency(R);
+}
+function renderTransparency(R) {
+  const T = D.transparency || {}, F = T.fresh || {};
+  const ago = (t) => { if (!t) return "unknown"; const h = (Date.now() - Date.parse(String(t).replace(" UTC", "Z").replace(" ", "T"))) / 36e5; return isNaN(h) ? esc(t) : h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
+  $("fresh").innerHTML = `<p><span class="${F.healthy === false ? "lostc" : "hit"}">${F.healthy === false ? "Problem" : "All checks OK"}</span>${(F.problems || []).length ? ": " + F.problems.map(esc).join("; ") : ""}</p>
+    <table><tr><td>Site rebuilt</td><td>${ago(D.updated)}</td></tr><tr><td>Injury report (ESPN)</td><td>${ago(F.injuries)}</td></tr>
+    <tr><td>Sportsbook prices</td><td>${ago(F.odds)}</td></tr><tr><td>Weather forecast</td><td>${ago(F.weather)}</td></tr></table>`;
+  const names = { usage: "Usage (touches, targets, red zone)", vegas: "Vegas line", role: "Position and role", recentTDs: "Recent TDs", weather: "Weather",
+    teammates: "Teammates out", defense: "Opposing defense", offense: "Team offense", conditions: "Home / dome" };
+  const Dv = T.drivers || {}, top = Math.max(...Object.values(Dv), 0.01);
+  $("driverBars").innerHTML = Object.entries(Dv).map(([k, v]) => `<div class="cal"><span>${esc(names[k] || k)}</span><div class="track"><i style="width:${v * 100 / top}%"></i></div><span class="num">${pct(v)}</span></div>`).join("") || `<p class="note">Not available.</p>`;
+  const o = D.track?.overall, M = T.market;
+  const rows = [];
+  if (o && o.bets) {
+    rows.push(`<tr><td>Top plays graded</td><td>${o.bets} (${o.won}–${o.lost})</td></tr>`,
+      `<tr><td>Beat FanDuel's closing price</td><td>${pct(o.beatClose / o.bets)} <span class="sub">target 55%+</span></td></tr>`,
+      `<tr><td>Average closing-line value</td><td>${(o.clv * 100).toFixed(1)} pts</td></tr>`,
+      `<tr><td>ROI at $${D.track.stake} a bet</td><td class="${o.roi < 0 ? "lostc" : ""}">${(o.roi * 100).toFixed(1)}% <span class="sub">break-even 0%</span></td></tr>`,
+      `<tr><td>Wins vs model's expected</td><td>${o.won} vs ${o.expected.toFixed(1)}</td></tr>`);
+  }
+  if (M) rows.push(`<tr><td>Log loss: model vs no-vig market</td><td>${M.model.toFixed(3)} vs ${M.market.toFixed(3)} <span class="sub">${M.rows} prices, ${M.weeks} wk${M.weeks > 1 ? "s" : ""}</span></td></tr>`,
+    `<tr><td>Model + market averaged</td><td>${M.blend.toFixed(3)}</td></tr>`);
+  $("vsMarket").innerHTML = rows.length ? `<table>${rows.join("")}</table><p class="note">Beating the closing price is the best early sign of a real edge; wins and ROI swing a lot over small samples. Under about 100 graded plays, treat these as early.</p>`
+    : `<p class="note">Fills in as Top plays are graded. Model-vs-market accuracy starts once the first archived week (week 13) is final.</p>`;
+  $("changes").innerHTML = `<tr><th>Date</th><th>Idea</th><th>Result (log loss)</th><th>Decision</th></tr>` + (T.changes || []).map((c) =>
+    `<tr><td>${esc(c.date)}</td><td>${esc(c.idea)}</td><td>${esc(c.result)}</td><td class="${/^shipped/i.test(c.decision) ? "hit" : ""}">${esc(c.decision)}</td></tr>`).join("");
 }
 // ---------- player report ----------
 // teammates at the same position who are out this week and had a real role (0.15+ expected TDs a game lately)

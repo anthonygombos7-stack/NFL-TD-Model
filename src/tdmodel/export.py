@@ -1,3 +1,4 @@
+import os
 import json
 import datetime
 import numpy as np
@@ -114,6 +115,44 @@ def defenseTable(season):
             row["x" + p] = allowed[("xTD", p)].get(t, 0.0) if ("xTD", p) in allowed.columns else 0.0
         rows.append(row)
     return rows
+def transparency(pred, odds):
+    # Model report transparency: data freshness, change log, what drives the picks, model vs market accuracy
+    stamp = lambda f: datetime.datetime.fromtimestamp(os.path.getmtime(f), datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if os.path.exists(f) else None
+    health = None
+    if os.path.exists(DATA + "health.json"):
+        with open(DATA + "health.json") as f:
+            health = json.load(f)
+    fresh = {"injuries": stamp(RAW + "espn_injuries.csv"), "weather": stamp(RAW + "forecast.csv"),
+             "odds": odds.get("fetched") if odds else None, "healthy": health.get("healthy") if health else None,
+             "problems": [v["detail"] for v in (health or {}).get("checks", {}).values() if not v["ok"]]}
+    changes = []
+    if os.path.exists("research/experiments.md"):
+        for line in open("research/experiments.md"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if line.startswith("| 20") and len(cells) >= 4:
+                changes.append({"date": cells[0], "idea": cells[1], "result": cells[2], "decision": cells[3]})
+    changes.sort(key=lambda c: c["date"], reverse=True)
+    up = pred[pred["upcoming"] == True]
+    up = up[up["week"] == up["week"].min()] if len(up) else pred[pred["week"] == pred["week"].max()]
+    cols = [c for c in pred.columns if c.startswith("drv_")]
+    drivers = None
+    if cols and len(up):
+        size = up[cols].abs().mean()
+        drivers = {c[4:]: round(float(v / size.sum()), 4) for c, v in size.sort_values(ascending=False).items()}
+    market = None
+    if os.path.exists(DATA + "price_archive.json"):
+        with open(DATA + "price_archive.json") as f:
+            raw = json.load(f)
+        arch = pd.DataFrame(list(raw.values())).assign(key=list(raw.keys()))
+        played = pred.loc[pred["upcoming"] != True, ["game_id", "playerId", "tds"]]
+        played = played.assign(key=played["game_id"] + "|" + played["playerId"])[["key", "tds"]]
+        m = arch.merge(played, on="key").dropna(subset=["mkt", "prob", "tds"])
+        if len(m):
+            y = (m["tds"] > 0).astype(float)
+            ll = lambda p: float(-(y * np.log(p.clip(0.001, 0.999)) + (1 - y) * np.log(1 - p.clip(0.001, 0.999))).mean())
+            market = {"rows": len(m), "weeks": int(m["week"].nunique()), "model": ll(m["prob"]), "market": ll(m["mkt"]),
+                      "blend": ll((m["prob"] + m["mkt"]) / 2)}
+    return {"fresh": fresh, "changes": changes, "drivers": drivers, "market": market}
 def exportSite():
     with open(DATA + "model_report.json") as f:
         report = json.load(f)
@@ -192,12 +231,13 @@ def exportSite():
         if status == "played":
             top = g.nlargest(10, "prob")
             item.update({"topPredicted": top["prob"].mean(), "topHits": int((top["tds"] > 0).sum()),
-                         "predicted": g["prob"].sum(), "scorers": int((g["tds"] > 0).sum())})
+                         "predicted": g["prob"].sum(), "scorers": int((g["tds"] > 0).sum()),
+                         "logLoss": float(-(np.where(g["tds"] > 0, np.log(g["prob"].clip(0.001, 0.999)), np.log(1 - g["prob"].clip(0.001, 0.999)))).mean())})
         weeks.append(item)
     data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
             "teamNames": TEAM_NAMES, "missing": missing, "sim": simParams(), "track": track, "defense": defenseTable(season),
             "odds": {"fetched": odds.get("fetched"), "remaining": odds.get("remaining"), "matched": sum(v.get("fd") is not None for v in fanduel.values()),
-                     "books": len({p.get("book", "fanduel") for p in odds.get("prices", [])})} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report}
+                     "books": len({p.get("book", "fanduel") for p in odds.get("prices", [])})} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report, "transparency": transparency(pred, odds)}
     with open(OUTPUT, "w") as f:
         f.write("window.TD_DATA = " + json.dumps(clean(data), separators=(",", ":")) + ";\n")
     print(f"Exported {len(rows)} predictions, {len(players)} players, weeks {weeks[0]['week']}-{weeks[-1]['week']}")

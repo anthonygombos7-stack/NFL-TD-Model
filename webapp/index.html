@@ -335,6 +335,31 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
         <div class="panel scroll"><table id="versions"></table></div>
       </div>
     </div>
+    <div class="two">
+      <div class="prose">
+        <h3>How fresh is the data?</h3>
+        <div id="fresh"></div>
+        <h3>What drives this week's picks</h3>
+        <p class="note">How much each factor moves the chances on this week's board, on average.</p>
+        <div id="driverBars"></div>
+      </div>
+      <div class="prose">
+        <h3>Model vs the market</h3>
+        <div id="vsMarket"></div>
+        <h3>Blind spots</h3>
+        <ul class="note">
+          <li>News after the last update (hourly, every 15 minutes on game days). Check inactives about 90 minutes before kickoff.</li>
+          <li>Coaching and play-calling changes, new coordinators, or a role change announced in practice that hasn't shown up in games yet.</li>
+          <li>Game script it can't foresee: blowouts, early injuries, ejections.</li>
+          <li>Rookies and players with few games: their chances lean on position averages until they build a history.</li>
+          <li>Chances assume the player plays a normal game. A Questionable player who is limited will score less often than shown.</li>
+          <li>It doesn't price two or more touchdowns, only anytime and first TD.</li>
+        </ul>
+      </div>
+    </div>
+    <h3>Change log</h3>
+    <p class="note">Every idea tested on the model, newest first. Ideas only ship if they improve the backtest; since Dec 10, an Opus reviewer re-checks each one first.</p>
+    <div class="panel scroll"><table id="changes"></table></div>
   </section>
 </div></main>
 <div class="drawer" id="drawer" hidden>
