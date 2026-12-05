@@ -587,6 +587,7 @@ async function askSend(question) {
   const key = geminiKey(); if (!key) { $("askSetup").hidden = false; $("askKeyMsg").textContent = "Add your free key first."; return; }
   askState.history.push({ role: "user", text: question }, { role: "model", text: "Thinking…" });
   askRender(); $("askInput").value = ""; $("askSend").disabled = true;
+  $("askLog").scrollTop = $("askLog").scrollHeight;
   try {
     const models = await geminiModels(key);
     const turns = askState.history.slice(0, -1).slice(-8);
@@ -594,7 +595,7 @@ async function askSend(question) {
     let r, j = {}, limited = false;
     for (const model of models) {
       r = await fetch(`${GEMINI}/${model}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: ASK_SYSTEM }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 900 } }) });
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: ASK_SYSTEM }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 8192 } }) });
       j = await r.json().catch(() => ({}));
       if (r.ok) { store.set("geminiModel", model); break; }
       if (r.status === 429) limited = true;
@@ -602,12 +603,16 @@ async function askSend(question) {
       if (store.get("geminiModel", "") === model) store.set("geminiModel", "");
     }
     if (!r || !r.ok) throw new Error(limited ? "Free-tier limit reached for now. Try again in a minute (or tomorrow if it's the daily limit)." : (j.error?.message || `Gemini error ${r ? r.status : ""}`));
-    const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim() || "No answer came back. Try rephrasing.";
+    // Gemini thinks before answering and that thinking shares the output budget, hence the large limit above
+    let text = (j.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("").trim() || "No answer came back. Try rephrasing.";
+    if (j.candidates?.[0]?.finishReason === "MAX_TOKENS") text += "\n\n(Answer cut short. Ask for a shorter version or fewer players.)";
     askState.history[askState.history.length - 1].text = text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "");
   } catch (err) {
     askState.history[askState.history.length - 1].text = "⚠ " + (err.message || "Something went wrong.");
   }
   $("askSend").disabled = false; askRender();
+  // keep the newest answer in view, starting from its top
+  const last = $("askLog").lastElementChild; if (last) $("askLog").scrollTop = last.offsetTop - $("askLog").offsetTop - 8;
 }
 function closeReport() { $("drawer").hidden = true; document.body.style.overflow = ""; }
 // ---------- wiring ----------
