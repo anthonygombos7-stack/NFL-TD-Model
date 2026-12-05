@@ -114,7 +114,10 @@ function renderBoard() {
   $("edgeOnly").textContent = D.odds && D.odds.matched ? "Best edges" : "Has FanDuel price";
   $("slip").hidden = played;
   document.querySelector("#view-board .layout").style.gridTemplateColumns = played ? "minmax(0,1fr)" : "";
-  let list = (byWeek[state.week] || []).filter((r) => (state.pos === "ALL" || P[r.id]?.pos === state.pos) && (!state.game || r.g === state.game));
+  // search: any word matches a player's name, his team or opponent (abbreviation or nickname); several words narrow it
+  const terms = (state.q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = (r) => `${P[r.id]?.name || ""} ${P[r.id]?.pos || ""} ${r.t} ${r.o} ${team(r.t)} ${team(r.o)}`.toLowerCase();
+  let list = (byWeek[state.week] || []).filter((r) => (state.pos === "ALL" || P[r.id]?.pos === state.pos) && (!state.game || r.g === state.game) && terms.every((t) => hay(r).includes(t)));
   // ranked by Kelly score: edge / (1 - FanDuel's implied chance), so the same edge counts for more on a likelier scorer
   const kelly = (r) => { const q = implied(priceOf(r)); return (r.p - q) / (1 - q); };
   if (state.top && !played) list = list.filter((r) => !topFlag(r)).sort((a, b) => kelly(b) - kelly(a));
@@ -133,7 +136,7 @@ function renderBoard() {
         `<span class="odds"><input type="text" placeholder="+150" aria-label="FanDuel odds for ${esc(p.name)}" data-odds="${esc(r.id)}" value="${esc(state.odds[r.id] || (r.fd != null ? fmtOdds(r.fd) : ""))}" class="${isLive(r) ? "live" : ""}" title="${isLive(r) ? "Live FanDuel price" : "Your price"}"></span>${edgeCell(r)}`}
     </div>`;
   }).join("");
-  $("board").innerHTML = head + (rows || `<div class="empty">${state.top ? "No plays clear the bar right now: a 20%+ chance, at least 2 points of edge over FanDuel and no red flags. Check back after the next price refresh, or turn off Top plays to see everyone." : state.edgeOnly ? "Type a FanDuel price next to a player to see him here." : "No players match."}</div>`);
+  $("board").innerHTML = head + (rows || `<div class="empty">${state.q ? "No players match that search this week. Try a last name or team, or switch the week." : state.top ? "No plays clear the bar right now: a 20%+ chance, at least 2 points of edge over FanDuel and no red flags. Check back after the next price refresh, or turn off Top plays to see everyone." : state.edgeOnly ? "Type a FanDuel price next to a player to see him here." : "No players match."}</div>`);
   const od = D.odds;
   const topNote = state.top && !played ? `<p class="banner"><b>Top plays:</b> players with a 20%+ chance where the model beats FanDuel's price by 2+ points, ranked by Kelly score (edge ÷ (1 − FanDuel's implied chance)), so a likelier scorer ranks above a longshot with the same edge. Left out: anyone on the injury report, just back from an absence, or priced far lower by the other books than by the model (usually news the model hasn't caught).</p>` : "";
   const oddsNote = !played && od && od.fetched ? `<p class="banner">FanDuel prices (green) pulled ${esc(new Date(od.fetched).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }))} for ${od.matched} players. Type over any price to use your own; clear it to go back to FanDuel's.</p>` : "";
@@ -663,6 +666,7 @@ function boot() {
     renderBoard();
   });
   $("gameFilter").addEventListener("change", (e) => { state.game = e.target.value; renderBoard(); });
+  $("search").addEventListener("input", (e) => { state.q = e.target.value; renderBoard(); });
   $("board").addEventListener("change", (e) => {
     const id = e.target.dataset.odds; if (!id) return;
     const o = parseOdds(e.target.value);

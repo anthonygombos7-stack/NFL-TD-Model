@@ -128,6 +128,7 @@ th:first-child, td:first-child { text-align: left; }
 #defTable th { cursor: pointer; }
 #defTable th[aria-sort] { color: var(--ink); }
 .rk { color: var(--muted); font-size: 12px; margin-left: 3px; }
+.search input { width: 100%; font: 16px var(--body); padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); margin-bottom: 10px; min-height: 44px; }
 .askchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .askrow { display: flex; gap: 8px; margin-top: 8px; }
 .askrow input { flex: 1; font: 16px var(--body); padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); min-height: 44px; }
@@ -190,6 +191,7 @@ th:first-child, td:first-child { text-align: left; }
 #defTable th { cursor: pointer; }
 #defTable th[aria-sort] { color: var(--ink); }
 .rk { color: var(--muted); font-size: 12px; margin-left: 3px; }
+.search input { width: 100%; font: 16px var(--body); padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); margin-bottom: 10px; min-height: 44px; }
 .askchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .askrow { display: flex; gap: 8px; margin-top: 8px; }
 .askrow input { flex: 1; font: 16px var(--body); padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); min-height: 44px; }
@@ -235,6 +237,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
     <div id="boardBanner"></div>
     <div class="layout">
       <div>
+        <div class="search"><input id="search" type="search" placeholder="Search a player, team or game (e.g. Gibbs, Lions, KC)" autocomplete="off" aria-label="Search players, teams or games"></div>
         <div class="filters" id="filters">
           <button class="chip" data-pos="ALL" aria-pressed="true">All</button>
           <button class="chip" data-pos="RB" aria-pressed="false">RB</button>
