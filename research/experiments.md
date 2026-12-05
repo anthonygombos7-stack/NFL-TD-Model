@@ -19,7 +19,7 @@ Metric: log loss (lower is better). Ship only if it improves and the change make
 
 ## Ideas queue
 - Model + market blend (needs ~4 weeks in data/price_archive.json)
-- FanDuel public bias: do star/favorite prices run short? (price archive)
+- "Most bet on" test: do popular players (shortest FanDuel price in the game, FanDuel shading above other books, price shortening open->close) score less than their price says? Run `python -m research.popularity` (writes research/popularity.csv, grows weekly). Needs ~4 graded weeks (~1,000 rows). If a bucket misses the market by 2+ pts with n >= 300, test shade/move/favRank as model features or a bet filter.
 - Recency: mix of halflives per feature group
 - Gradient boosting with monotone constraints
 - Two-minute / garbage-time usage weighting
