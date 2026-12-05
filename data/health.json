@@ -1,0 +1,26 @@
+{
+ "checked": "2026-12-05T04:50+00:00",
+ "healthy": false,
+ "checks": {
+  "predictions": {
+   "ok": true,
+   "detail": "337 players priced for week 13"
+  },
+  "injuries": {
+   "ok": true,
+   "detail": "800 players on ESPN's injury report"
+  },
+  "odds": {
+   "ok": false,
+   "detail": "odds.json missing"
+  },
+  "site": {
+   "ok": true,
+   "detail": "data.js written"
+  },
+  "simulator": {
+   "ok": true,
+   "detail": "simulator settings present"
+  }
+ }
+}

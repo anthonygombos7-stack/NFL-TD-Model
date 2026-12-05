@@ -41,10 +41,10 @@ jobs:
           ODDS_REFRESH_HOURS: ${{ vars.ODDS_REFRESH_HOURS || '' }}
       - name: Save the track record
         run: |
-          if ! git diff --quiet -- data/track.json data/price_archive.json 2>/dev/null || [ -n "$(git ls-files --others --exclude-standard data/track.json data/price_archive.json)" ]; then
+          if ! git diff --quiet -- data/track.json data/price_archive.json data/health.json 2>/dev/null || [ -n "$(git ls-files --others --exclude-standard data/track.json data/price_archive.json data/health.json)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/track.json data/price_archive.json
+            git add data/track.json data/price_archive.json data/health.json
             git commit -m "Update Top plays track record and price archive"
             git pull --rebase --autostash origin main || true
             git push || echo "track record push failed, will retry next run"
@@ -55,3 +55,6 @@ jobs:
           path: webapp
       - id: deployment
         uses: actions/deploy-pages@v4
+      # watchdog: the site is deployed either way, but a failed health check marks the run red so GitHub emails you
+      - name: Health check
+        run: python -c "import json,sys; h=json.load(open('data/health.json')); print(json.dumps(h, indent=1)); sys.exit(0 if h['healthy'] else 1)"

@@ -1,0 +1,25 @@
+# Model experiments log
+
+Every idea tested against the walk-forward backtest (logistic, recency 4, seasons 2016+), so nothing is retested by accident.
+Metric: log loss (lower is better). Ship only if it improves and the change makes sense.
+
+| Date | Idea | Result (log loss) | Decision |
+|---|---|---|---|
+| 2026-12-03 | Advanced metrics: end-zone targets, snap share, team/opp red zone, EPA | 0.47802 -> 0.47784 | shipped |
+| 2026-12-03 | Teammates out (vacated usage, availability-based) | 0.47784 -> 0.47733 | shipped |
+| 2026-12-03 | Calibration layer (Platt on walk-forward) | no gain | rejected |
+| 2026-12-03 | Weather (rain/snow/wind/cold from pbp + NWS forecast), receiving-only effects | 0.47729 -> 0.47725 | shipped |
+| 2026-12-03 | QB rushing terms (qbRush, qbGoal, qbCarries, qbLogX, qbImplied) | 0.47725 -> 0.47667 | shipped |
+| 2026-12-04 | Player's own Questionable/Doubtful tag | 0.47667 -> 0.47670 | rejected (already priced right) |
+| 2026-12-04 | Height/weight (x red-zone share, x goal-line carries) | 0.47667 -> 0.47664 | rejected (noise) |
+| 2026-12-04 | Draft capital | 0.47667 -> 0.47672 | rejected |
+| 2026-12-04 | Richer per-play xTD (air yards, down, goal-to-go) | 0.47667 -> 0.47665 | rejected (noise) |
+| 2026-12-04 | 10,000 vs 5,000 simulations | sim noise only (~0.1 pt) | rejected |
+
+## Ideas queue
+- Model + market blend (needs ~4 weeks in data/price_archive.json)
+- FanDuel public bias: do star/favorite prices run short? (price archive)
+- Recency: mix of halflives per feature group
+- Gradient boosting with monotone constraints
+- Opponent red-zone defense by position (not just overall)
+- Two-minute / garbage-time usage weighting
