@@ -64,7 +64,7 @@ const wxText = (g) => { const w = g.wx; if (!w) return ""; const bits = [];
   if (w.chance != null && w.chance > 0.2 && g.awayScore == null) bits.push(Math.round(w.chance * 100) + "% precip");
   if (w.wind != null) bits.push(Math.round(w.wind) + " mph wind"); if (w.temp != null) bits.push(Math.round(w.temp) + "°");
   return bits.join(", "); };
-const injury = (r) => r.inj ? `<span class="inj" title="${esc(r.inj)} on the injury report">${esc(r.inj[0])}</span>` : "";
+const injury = (r) => !r.inj ? "" : r.inj === "May return" ? `<span class="inj" title="Injured now; may be back by this week">IR?</span>` : `<span class="inj" title="${esc(r.inj)} on the injury report">${esc(r.inj[0])}</span>`;
 const bar = (p, cut = 22) => { const w = Math.max(2, Math.min(100, p * 100 / 0.75)); const out = w < cut; return `<div class="bar"><i style="width:${w}%"></i><em class="${out ? "out" : ""}" style="${out ? `left:calc(${w}% + 6px)` : ""}">${pct(p)}</em></div>`; };
 const result = (r) => r.td > 0 ? `<span class="hit">${r.td > 1 ? r.td + " TD" : "TD"}</span>` : `<span class="miss">No</span>`;
 // grade: the model's chance, on the scale an anytime TD bettor thinks in
@@ -364,7 +364,8 @@ function reasons(r, peers, week) {
   items.sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
   const out = items.filter((it, i) => i < 5 || it.key === "usage" || it.key === "teammates").map((it) => ({ ...it, cls: Math.abs(it.v) < 0.04 ? "flat" : it.v > 0 ? "up" : "down" }));
   if (r.ret) out.unshift({ cls: "flat", text: `Returning: he hasn't played in his team's last few games, so his numbers are from before he left. Check his status and role before betting.` });
-  if (r.inj) out.unshift({ cls: "down", text: `Listed ${r.inj} on the injury report.${r.injn ? ` ${r.injn}` : ""} The chance assumes he plays; if he's limited, his share drops.` });
+  if (r.inj === "May return") out.unshift({ cls: "flat", text: "Injured right now (out or on IR). He's shown in case he's back by this week; check his status closer to the game." });
+  else if (r.inj) out.unshift({ cls: "down", text: `Listed ${r.inj} on the injury report.${r.injn ? ` ${r.injn}` : ""} The chance assumes he plays; if he's limited, his share drops.` });
   return out;
 }
 const ADV = [

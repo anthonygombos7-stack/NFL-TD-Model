@@ -37,7 +37,7 @@ Current backtest: log loss 0.4767 against 0.511 for the best simple baseline, an
 - **Results**: what the model said before kickoff and who scored, plus every week this season.
 - **Model report**: calibration, versions tested and baselines.
 
-Injuries come from ESPN's league-wide injury report (updated within minutes of team reports and beat-writer news) on top of the nflverse injury file, checked every hour. Players ESPN lists as Out come off that week's board, and IR or suspended players come off for the rest of the season; their recent usage is credited to teammates at their position. Questionable (Q) and Doubtful (D) players stay on, marked, with ESPN's latest note in their report.
+Injuries come from ESPN's league-wide injury report (updated within minutes of team reports and beat-writer news) on top of the nflverse injury file, checked every hour. Players ESPN lists as Out, on IR or suspended come off next week's board and their recent usage is credited to teammates at their position. In later weeks they stay on, tagged "IR?" (may return), with no teammate boost; only a report of a season-ending injury removes a player for every remaining week. Questionable (Q) and Doubtful (D) players stay on, marked, with ESPN's latest note in their report.
 
 ## Running it
 

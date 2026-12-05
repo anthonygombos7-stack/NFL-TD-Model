@@ -1,4 +1,5 @@
 import os
+import re
 import numpy as np
 import pandas as pd
 from src.tdmodel.download import DATA, RAW, SEASONS, ZONE_NAMES, loadSeasons, loadGames, currentSeason
@@ -169,11 +170,13 @@ def vacated(df, games):
             per = prev.groupby(["playerId", "pos"])[["xShare", "goalShare"]].sum() / prev["n"].nunique()
             # only teammates who were actually unavailable that week count, the same rule the live board uses
             wk = int(game["week"].iloc[0])
-            if game["upcoming"].any():
-                # future weeks have no report yet, so use the latest one (someone on IR now is still out later)
-                wk = min(wk, lastStatusWeek.get(season, wk))
             ids = per.index.get_level_values(0)
-            out_ = [(season, wk, pid) in outSet for pid in ids]
+            if game["upcoming"].any() and wk > NEXT_WEEK.get(season, wk):
+                # weeks after next: injured players may be back, so only season-ending injuries leave usage behind
+                out_ = [pid in SEASON_OUT for pid in ids]
+            else:
+                wk = min(wk, lastStatusWeek.get(season, wk))
+                out_ = [(season, wk, pid) in outSet for pid in ids]
             gone = per[(~ids.isin(game["playerId"])) & np.array(out_, dtype=bool)]
             byPos = gone.groupby(level=1)[["xShare", "goalShare"]].sum()
             out.append({"game_id": game["game_id"].iloc[0], "team": team, "vacAll": gone["xShare"].sum(),
@@ -181,6 +184,10 @@ def vacated(df, games):
                         **{f"vacGoal_{p}": byPos["goalShare"].get(p, 0.0) for p in ("QB", "RB", "WR", "TE")}})
     return pd.DataFrame(out)
 ESPN_OUT = {"Out", "Injured Reserve", "Suspension", "Physically Unable to Perform", "Reserve"}
+# only a report that says the season is over takes a player off every remaining week; IR and Out are next week only
+SEASON_OVER = re.compile(r"season[- ]ending|(rest|remainder) of the (season|year)|out for the (season|year)|for the season", re.I)
+SEASON_OUT = set()
+NEXT_WEEK = {}
 def espnStatus():
     # ESPN injury report matched to nflverse player ids by team and normalised name: {playerId: (status, note)}
     try:
@@ -234,7 +241,9 @@ def upcomingPlayers(df, games):
         r = r[~r.index.duplicated(keep="last")]
         pool["team"] = pool["playerId"].map(r["team"]).fillna(pool["team"])
         status_ = pool["playerId"].map(r["status"])
-        pool = pool[(status_ == "ACT") | (status_.isna() & ~pool["returning"])]
+        # active players, plus injured-reserve players (RES), who may come back in a later week
+        pool["reserve"] = status_ == "RES"
+        pool = pool[(status_ == "ACT") | pool["reserve"] | (status_.isna() & ~pool["returning"])]
         pool["fullName"] = pool["playerId"].map(r["full_name"])
     except (pd.errors.EmptyDataError, KeyError):
         pool = pool[~pool["returning"]]
@@ -250,12 +259,20 @@ def upcomingPlayers(df, games):
         status[pid] = "Out" if st in ESPN_OUT else st
     addESPNOuts(espn, season, week)
     rows = upcoming.merge(pool, on="team")
+    if "reserve" not in rows.columns:
+        rows["reserve"] = False
     nextWeek = rows["week"] == week
     rows.loc[nextWeek, "injury"] = rows.loc[nextWeek, "playerId"].map(status)
+    rows.loc[nextWeek & rows["reserve"].fillna(False), "injury"] = "Out"
     rows.loc[nextWeek, "injuryNote"] = rows.loc[nextWeek, "playerId"].map(lambda pid: espn.get(pid, (None, None))[1])
-    # IR and suspensions last beyond next week
-    longOut = {pid for pid, (st, _) in espn.items() if st in ESPN_OUT - {"Out"}}
-    rows = rows[(rows["injury"] != "Out") & ~rows["playerId"].isin(longOut)]
+    # later weeks: anyone on IR or out now may be back, flagged; only season-ending reports remove a player for good
+    later = ~nextWeek
+    hurt = {pid for pid, (st, _) in espn.items() if st in ESPN_OUT} | set(rows.loc[rows["reserve"].fillna(False), "playerId"])
+    rows.loc[later & rows["playerId"].isin(hurt), "injury"] = "May return"
+    SEASON_OUT.clear()
+    SEASON_OUT.update(pid for pid, (st, note) in espn.items() if st in ESPN_OUT and isinstance(note, str) and SEASON_OVER.search(note))
+    NEXT_WEEK[season] = week
+    rows = rows[(rows["injury"] != "Out") & ~rows["playerId"].isin(SEASON_OUT)]
     return rows, week
 def buildFeatures():
     games = gameTable()
