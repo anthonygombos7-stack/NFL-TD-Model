@@ -91,7 +91,7 @@ def archivePrices(pred, prices, started, stamp, games):
             continue
         arc[f"{r['game_id']}|{r['playerId']}"] = {"season": int(r["season"]), "week": int(r["week"]), "pos": r["pos"], "prob": round(float(r["prob"]), 4),
                                                   "fd": m.get("fd"), "mkt": None if m.get("mkt") is None else round(m["mkt"], 4), "n": m.get("n"),
-                                                  "fd1": m.get("fd1"), "open": m.get("open"), "at": stamp}
+                                                  "fd1": m.get("fd1"), "open": m.get("open"), "range": m.get("range"), "best": m.get("best"), "at": stamp}
     played = pred[pred["upcoming"] != True].set_index(["game_id", "playerId"])
     for key, a in arc.items():
         if "td" in a:

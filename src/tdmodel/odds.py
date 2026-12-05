@@ -150,7 +150,9 @@ def summarise(rows):
     return {"fd": int(fd.iloc[0]) if len(fd) else None,
             "mkt": float(others["price"].map(implied).median()) if len(others) else None,
             "n": int(rows["book"].nunique()),
-            "best": [int(best["price"]), str(best.get("bookName") or best["book"])]}
+            "best": [int(best["price"]), str(best.get("bookName") or best["book"])],
+            # spread of the other books' implied chances, to spot a stale FanDuel line sitting outside all of them
+            "range": [round(float(others["price"].map(implied).min()), 4), round(float(others["price"].map(implied).max()), 4)] if len(others) else None}
 def addHistory(history, prices, fetched, keep=30):
     # each refresh adds FanDuel's price and the market chance per player, so the site can show how prices moved
     table = pd.DataFrame(prices)

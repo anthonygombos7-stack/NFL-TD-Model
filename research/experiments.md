@@ -19,6 +19,8 @@ Metric: log loss (lower is better). Ship only if it improves and the change make
 | 2026-12-04 | 10,000 vs 5,000 simulations | sim noise only (~0.1 pt) | rejected |
 
 ## Ideas queue
+- Bet timing (needs ~4 graded weeks in data/price_archive.json): for Top plays and all flagged edges, compare FanDuel's opening price (`open`, Tuesday) with the last pre-kickoff price (`fd`). If flagged players' prices usually shorten, the advice is bet early (Tue/Fri); if they drift, wait for Sunday. Report the average move in implied points and the share that shortened, by day flagged. Ship as a note on Top plays ("bet early"/"wait").
+- Stale-line test (needs ~4 graded weeks): FanDuel is "stale" when its implied chance sits below every other book (`range` min) by 1+ pt. Compare scoring rate vs market, CLV and ROI for stale vs non-stale edges. If stale edges beat the rest with n >= 150, add a "Stale line" tag and rank boost on the board.
 - Model + market blend (needs ~4 weeks in data/price_archive.json)
 - "Most bet on" test: do popular players (shortest FanDuel price in the game, FanDuel shading above other books, price shortening open->close) score less than their price says? Run `python -m research.popularity` (writes research/popularity.csv, grows weekly). Needs ~4 graded weeks (~1,000 rows). If a bucket misses the market by 2+ pts with n >= 300, test shade/move/favRank as model features or a bet filter.
 - Receiver-with-this-QB split: each WR/TE's xTD share in past games with the current starting QB vs overall, shrunk toward overall by games n/(n+4); build.py now writes qbOut per team-game to build on. Low priority: plain starter-out test showed little left after the Vegas line.
