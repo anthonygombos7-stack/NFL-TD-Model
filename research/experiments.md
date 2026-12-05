@@ -14,6 +14,7 @@ Metric: log loss (lower is better). Ship only if it improves and the change make
 | 2026-12-04 | Height/weight (x red-zone share, x goal-line carries) | 0.47667 -> 0.47664 | rejected (noise) |
 | 2026-12-04 | Draft capital | 0.47667 -> 0.47672 | rejected |
 | 2026-12-04 | Richer per-play xTD (air yards, down, goal-to-go) | 0.47667 -> 0.47665 | rejected (noise) |
+| 2026-12-05 | Red-zone defense by position (red opps allowed + TD rate per red opp, by position) | 2016-26: 0.47667 -> 0.47668; 2026 only: 0.46972 -> 0.46950 (3,093 rows, within noise) | rejected |
 | 2026-12-04 | 10,000 vs 5,000 simulations | sim noise only (~0.1 pt) | rejected |
 
 ## Ideas queue
@@ -21,5 +22,4 @@ Metric: log loss (lower is better). Ship only if it improves and the change make
 - FanDuel public bias: do star/favorite prices run short? (price archive)
 - Recency: mix of halflives per feature group
 - Gradient boosting with monotone constraints
-- Opponent red-zone defense by position (not just overall)
 - Two-minute / garbage-time usage weighting
