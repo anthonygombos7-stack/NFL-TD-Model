@@ -128,34 +128,33 @@ def archivePrices(pred, prices, started, stamp, games):
             a["void"] = True
     with open(ARCHIVE, "w") as f:
         json.dump(arc, f, separators=(",", ":"), sort_keys=True)
-def top10():
-    # the week's 10 most likely scorers (model chance, last price before kickoff), bet at FanDuel's price for $100 each
+def top10(pred):
+    # the model's ten most likely scorers each week (the same list the Results tab uses), $100 on each at FanDuel's last price
+    # before kickoff. Wins and losses count every pick; profit counts only picks that had a FanDuel price.
     if not os.path.exists(ARCHIVE):
         return None
     with open(ARCHIVE) as f:
         arc = json.load(f)
-    df = pd.DataFrame([dict(a, key=k) for k, a in arc.items() if a.get("fd") is not None])
-    if not len(df):
-        return None
-    df["clv"] = None
+    weeks = sorted({a["week"] for a in arc.values()})
     out, allBets = {}, []
-    for w, g in df.groupby("week"):
-        top = g.nlargest(10, "prob")
+    for w in weeks:
+        g = pred[pred["week"] == w]
         bets = []
-        for _, a in top.iterrows():
-            res = None if a.get("td") is None or pd.isna(a.get("td")) else bool(a["td"] > 0)
-            if a.get("void") is True:
-                res = "void"
-            bets.append({"prob": float(a["prob"]), "price": int(a["fd"]), "won": res})
-        done = [b for b in bets if b["won"] in (True, False)]
-        prof = sum(profit(b["price"], b["won"]) for b in done)
-        out[int(w)] = {"picked": len(bets), "graded": len(done), "won": sum(b["won"] is True for b in done), "profit": round(prof, 2),
-                       "roi": round(prof / (STAKE * len(done)), 4) if done else None, "expected": round(sum(b["prob"] for b in done), 2)}
+        for _, r in g.nlargest(10, "prob").iterrows():
+            a = arc.get(f"{r['game_id']}|{r['playerId']}") or {}
+            done = r["upcoming"] != True
+            bets.append({"prob": float(r["prob"]), "price": a.get("fd"), "won": bool(r["tds"] > 0) if done else None})
+        done = [b for b in bets if b["won"] is not None]
+        priced = [b for b in done if b["price"] is not None]
+        prof = sum(profit(b["price"], b["won"]) for b in priced)
+        out[int(w)] = {"picked": len(bets), "graded": len(done), "won": sum(b["won"] for b in done), "priced": len(priced), "profit": round(prof, 2),
+                       "roi": round(prof / (STAKE * len(priced)), 4) if priced else None, "expected": round(sum(b["prob"] for b in done), 2)}
         allBets += done
-    prof = sum(profit(b["price"], b["won"]) for b in allBets)
-    tot = {"bets": len(allBets), "won": sum(b["won"] is True for b in allBets), "profit": round(prof, 2),
-           "roi": round(prof / (STAKE * len(allBets)), 4) if allBets else None, "expected": round(sum(b["prob"] for b in allBets), 2)}
-    return {"overall": tot, "weeks": dict(sorted(out.items()))}
+    priced = [b for b in allBets if b["price"] is not None]
+    prof = sum(profit(b["price"], b["won"]) for b in priced)
+    tot = {"bets": len(allBets), "won": sum(b["won"] for b in allBets), "priced": len(priced), "profit": round(prof, 2),
+           "roi": round(prof / (STAKE * len(priced)), 4) if priced else None, "expected": round(sum(b["prob"] for b in allBets), 2)}
+    return {"overall": tot, "weeks": out}
 def summary(track):
     plays = list(track["plays"].values())
     graded = [p for p in plays if p.get("result") in ("won", "lost")]
@@ -169,5 +168,5 @@ def summary(track):
     weeks = {}
     for p in graded:
         weeks.setdefault(p["week"], []).append(p)
-    return {"stake": STAKE, "overall": block(graded), "weeks": {w: block(ps) for w, ps in sorted(weeks.items())}, "top10": top10(),
+    return {"stake": STAKE, "overall": block(graded), "weeks": {w: block(ps) for w, ps in sorted(weeks.items())},
             "plays": sorted(plays, key=lambda p: (p["week"], p.get("result") is None, -p["prob"] + implied(p["price"])))}

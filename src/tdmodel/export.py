@@ -161,8 +161,9 @@ def exportSite():
     from src.tdmodel.odds import updateOdds, matchOdds
     odds = updateOdds()
     fanduel = matchOdds(pred, odds)
-    from src.tdmodel.track import updateTrack, summary as trackSummary
+    from src.tdmodel.track import updateTrack, top10, summary as trackSummary
     track = trackSummary(updateTrack(pred, fanduel))
+    track["top10"] = top10(pred)
     games = pd.read_csv(RAW + "games.csv")
     h = report["chosen"]["halflife"]
     season = int(pred["season"].max())
