@@ -338,7 +338,7 @@ function renderTransparency(R) {
     rows.push(`<tr><td>Top plays graded</td><td>${o.bets} (${o.won}–${o.lost})</td></tr>`,
       `<tr><td>Beat FanDuel's closing price</td><td>${pct(o.beatClose / o.bets)} <span class="sub">target 55%+</span></td></tr>`,
       `<tr><td>Average closing-line value</td><td>${(o.clv * 100).toFixed(1)} pts</td></tr>`,
-      `<tr><td>ROI at $${D.track.stake} a bet</td><td class="${o.roi < 0 ? "lostc" : ""}">${(o.roi * 100).toFixed(1)}% <span class="sub">break-even 0%</span></td></tr>`,
+      o.bets >= MIN_PROFIT_BETS ? `<tr><td>ROI at $${D.track.stake} a bet</td><td class="${o.roi < 0 ? "lostc" : ""}">${(o.roi * 100).toFixed(1)}% <span class="sub">break-even 0%</span></td></tr>` : `<tr><td>ROI at $${D.track.stake} a bet</td><td>shows at ${MIN_PROFIT_BETS} plays</td></tr>`,
       `<tr><td>Wins vs model's expected</td><td>${o.won} vs ${o.expected.toFixed(1)}</td></tr>`);
   }
   if (M) rows.push(`<tr><td>Log loss: model vs no-vig market</td><td>${M.model.toFixed(3)} vs ${M.market.toFixed(3)} <span class="sub">${M.rows} prices, ${M.weeks} wk${M.weeks > 1 ? "s" : ""}</span></td></tr>`,
@@ -504,13 +504,15 @@ function marketPanel(r) {
     ${read ? `<p class="note" style="margin-top:8px">${read} Book prices include their margin, so the market chance runs a few points high.</p>` : ""}</div>`;
 }
 // ---------- Top plays record ($100 a bet, logged and graded by the hourly run) ----------
+const MIN_PROFIT_BETS = 100; // profit and ROI swing too much on small samples, so they appear once this many plays are graded
+const earlyBox = (n, what) => ["Too early", `profit and ROI show once ${MIN_PROFIT_BETS} ${what} are graded (${n} so far). Wins and closing-price value above are the early signal.`];
 const money = (v) => (v < 0 ? "−$" : "+$") + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
 function renderTrack() {
   const T = D.track;
   if (!T) { $("trackStats").innerHTML = ""; $("trackTable").innerHTML = ""; return; }
   const o = T.overall;
   $("trackStats").innerHTML = o.bets ? [
-    [money(o.profit), `profit on ${o.bets} graded plays at $${T.stake} each (ROI ${(o.roi * 100).toFixed(1)}%)`],
+    o.bets >= MIN_PROFIT_BETS ? [money(o.profit), `profit on ${o.bets} graded plays at $${T.stake} each (ROI ${(o.roi * 100).toFixed(1)}%)`] : earlyBox(o.bets, "plays"),
     [`${o.won}–${o.lost}`, `won–lost (model expected ${o.expected.toFixed(1)} wins)`],
     [`${o.beatClose} of ${o.bets}`, `beat FanDuel's closing price (avg ${o.clv > 0 ? "+" : ""}${(o.clv * 100).toFixed(1)} pts)`],
   ].map(([b, t]) => `<div class="panel stat"><b class="${typeof b === "string" && b.startsWith("−") ? "lostc" : ""}">${b}</b><span>${t}</span></div>`).join("") :
@@ -518,10 +520,10 @@ function renderTrack() {
   const X = T.top10, xo = X && X.overall;
   $("top10Stats").innerHTML = xo && xo.bets ? [
     [`${xo.won}–${xo.bets - xo.won}`, `top-10 picks scored–missed (model expected ${xo.expected.toFixed(1)})`],
-    [money(xo.profit), `profit at $${T.stake} on ${xo.priced} picks with a FanDuel price (ROI ${xo.roi != null ? (xo.roi * 100).toFixed(1) : "–"}%)`],
+    xo.priced >= MIN_PROFIT_BETS ? [money(xo.profit), `profit at $${T.stake} on ${xo.priced} picks with a FanDuel price (ROI ${xo.roi != null ? (xo.roi * 100).toFixed(1) : "–"}%)`] : earlyBox(xo.priced, "picks"),
   ].map(([b, t]) => `<div class="panel stat"><b class="${typeof b === "string" && b.startsWith("−") ? "lostc" : ""}">${b}</b><span>${t}</span></div>`).join("") : `<p class="note">Fills in as this week's games finish.</p>`;
   $("top10Table").innerHTML = xo && xo.bets ? `<tr><th>Week</th><th>Graded</th><th>Scored</th><th>Expected</th><th>Priced</th><th>Profit</th><th>ROI</th></tr>` + Object.entries(X.weeks).filter(([, w]) => w.graded).reverse().map(([k, w]) =>
-    `<tr><td>${k}</td><td>${w.graded} of ${w.picked}</td><td>${w.won}</td><td>${w.expected.toFixed(1)}</td><td>${w.priced}</td><td class="${w.profit < 0 ? "lostc" : "won"}">${money(w.profit)}</td><td>${w.roi != null ? (w.roi * 100).toFixed(0) + "%" : "–"}</td></tr>`).join("") : "";
+    `<tr><td>${k}</td><td>${w.graded} of ${w.picked}</td><td>${w.won}</td><td>${w.expected.toFixed(1)}</td><td>${w.priced}</td>${xo.priced >= MIN_PROFIT_BETS ? `<td class="${w.profit < 0 ? "lostc" : "won"}">${money(w.profit)}</td><td>${w.roi != null ? (w.roi * 100).toFixed(0) + "%" : "–"}</td>` : "<td>–</td><td>–</td>"}</tr>`).join("") : "";
   const rows = T.plays.slice().reverse();
   $("trackTable").innerHTML = `<tr><th>Play</th><th>Wk</th><th>Chance</th><th>Bet at</th><th>Close</th><th>Result</th><th>$100</th></tr>` + (rows.map((p) =>
     `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)} ${esc(p.team)} vs ${esc(p.opp)}</span></td><td>${p.week}</td><td>${pct(p.prob)}</td><td>${fmtOdds(p.price)}</td><td>${p.close != null ? fmtOdds(p.close) : "–"}</td>
