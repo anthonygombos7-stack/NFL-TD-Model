@@ -23,6 +23,7 @@ const byWeek = {};
 D.preds.forEach((r) => { (byWeek[r.w] = byWeek[r.w] || []).push(r); });
 const weekInfo = Object.fromEntries(D.weeks.map((w) => [w.week, w]));
 const lastPlayed = Math.max(0, ...D.weeks.filter((w) => w.status === "played").map((w) => w.week));
+const resultsWeek = Math.max(0, ...D.weeks.filter((w) => w.status === "played" || w.partial).map((w) => w.week));
 const state = { week: D.nextWeek || lastPlayed, pos: "ALL", game: "", edgeOnly: false, mktOnly: false, top: false, odds: {}, slip: [], slipOdds: "" };
 // Top plays: bets you'd actually make. A real chance (20%+), a FanDuel price at least 2 points under the model's chance,
 // and no red flags: not on the injury report, not just back from an absence, and the other books don't sit far below the model
@@ -287,15 +288,16 @@ function renderGames() {
   $("gamesBanner").innerHTML = banner();
 }
 function renderResults() {
-  const wk = isPlayed() ? state.week : lastPlayed;
+  const wk = isPlayed() || weekInfo[state.week]?.partial ? state.week : resultsWeek;
   if (!wk) { $("lastStats").innerHTML = `<p class="empty">No games this season yet.</p>`; return; }
   const list = byWeek[wk];
   const w = weekInfo[wk];
-  $("lastTitle").textContent = `Week ${wk} results`;
+  $("lastTitle").textContent = w.partial ? `Week ${wk} results so far` : `Week ${wk} results`;
   $("weekHead").textContent = `Week ${wk}: top 25 and week by week`;
   $("lastStats").innerHTML = [
-    [`${w.topHits} of 10`, `top-10 picks scored (model expected ${(w.topPredicted * 10).toFixed(1)})`],
-    [w.scorers, `players scored (model expected ${w.predicted.toFixed(0)})`],
+    w.partial ? [`${w.topHits} of ${w.topGraded}`, `top-10 picks scored so far (model expected ${(w.topPredicted * w.topGraded).toFixed(1)}); ${10 - w.topGraded} still to play`]
+      : [`${w.topHits} of 10`, `top-10 picks scored (model expected ${(w.topPredicted * 10).toFixed(1)})`],
+    [w.scorers, `players scored${w.partial ? " so far" : ""} (model expected ${w.predicted.toFixed(0)})`],
   ].map(([b, s]) => `<div class="panel stat"><b>${b}</b><span>${s}</span></div>`).join("");
   const CL = D.closing || {};
   const per100 = (price, scored) => scored ? (price > 0 ? price : 10000 / -price) : -100;
@@ -304,8 +306,8 @@ function renderResults() {
     return `<tr data-open="${esc(r.id)}" style="cursor:pointer"><td>${esc(name(r.id))} <span class="sub">${esc(P[r.id]?.pos)} ${esc(r.t)}</span></td><td>${pct(r.p)}</td><td>${c != null ? fmtOdds(c) : "–"}</td><td>${result(r)}</td>
       <td class="${c != null && done ? (r.td > 0 ? "won" : "lostc") : ""}">${c != null && done ? money(per100(c, r.td > 0)) : "–"}</td></tr>`;
   }).join("");
-  $("weeksTable").innerHTML = `<tr><th>Week</th><th>Top 10 hit</th><th>Expected</th><th>Scorers</th><th>Expected</th><th title="Lower is better; backtest average is about 0.477">Log loss</th></tr>` + D.weeks.filter((x) => x.status === "played").reverse().map((x) =>
-    `<tr><td>Week ${x.week}</td><td>${x.topHits}</td><td>${(x.topPredicted * 10).toFixed(1)}</td><td>${x.scorers}</td><td>${x.predicted.toFixed(0)}</td><td>${x.logLoss != null ? x.logLoss.toFixed(3) : "–"}</td></tr>`).join("");
+  $("weeksTable").innerHTML = `<tr><th>Week</th><th>Top 10 hit</th><th>Expected</th><th>Scorers</th><th>Expected</th><th title="Lower is better; backtest average is about 0.477">Log loss</th></tr>` + D.weeks.filter((x) => x.status === "played" || x.partial).reverse().map((x) =>
+    `<tr><td>Week ${x.week}${x.partial ? " <span class='sub'>so far</span>" : ""}</td><td>${x.topHits}${x.partial ? ` of ${x.topGraded}` : ""}</td><td>${(x.topPredicted * (x.partial ? x.topGraded : 10)).toFixed(1)}</td><td>${x.scorers}</td><td>${x.predicted.toFixed(0)}</td><td>${x.logLoss != null ? x.logLoss.toFixed(3) : "–"}</td></tr>`).join("");
 }
 function renderReport() {
   const R = D.report;

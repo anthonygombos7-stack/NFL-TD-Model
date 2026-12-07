@@ -243,6 +243,13 @@ def exportSite():
             item.update({"topPredicted": top["prob"].mean(), "topHits": int((top["tds"] > 0).sum()),
                          "predicted": g["prob"].sum(), "scorers": int((g["tds"] > 0).sum()),
                          "logLoss": float(-(np.where(g["tds"] > 0, np.log(g["prob"].clip(0.001, 0.999)), np.log(1 - g["prob"].clip(0.001, 0.999)))).mean())})
+        elif (g["upcoming"] != True).any():
+            # a week still in progress: score the games already played so Results can show the week so far
+            done = g[g["upcoming"] != True]
+            top = g.nlargest(10, "prob")
+            topDone = top[top["upcoming"] != True]
+            item.update({"partial": True, "topGraded": int(len(topDone)), "topPredicted": float(topDone["prob"].mean()) if len(topDone) else 0.0,
+                         "topHits": int((topDone["tds"] > 0).sum()), "predicted": float(done["prob"].sum()), "scorers": int((done["tds"] > 0).sum()), "logLoss": None})
         weeks.append(item)
     data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
             "teamNames": TEAM_NAMES, "missing": missing, "sim": simParams(), "track": track, "closing": closing, "defense": defenseTable(season),
