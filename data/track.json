@@ -62,7 +62,7 @@
   },
   "2026_13_DAL_SEA|00-0033908": {
    "close": 280,
-   "closeAt": "2026-12-07T01:26+00:00",
+   "closeAt": "2026-12-07T01:30+00:00",
    "closeProb": 0.2836,
    "flaggedAt": "2026-12-04T00:01+00:00",
    "game": "2026_13_DAL_SEA",
@@ -79,7 +79,7 @@
   },
   "2026_13_DAL_SEA|00-0040648": {
    "close": 600,
-   "closeAt": "2026-12-07T01:26+00:00",
+   "closeAt": "2026-12-07T01:30+00:00",
    "closeProb": 0.2133,
    "flaggedAt": "2026-12-04T00:01+00:00",
    "game": "2026_13_DAL_SEA",
@@ -261,8 +261,8 @@
    "pos": "WR",
    "price": 500,
    "prob": 0.2212,
-   "profit": 0.0,
-   "result": "void",
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "KC",
    "week": 13
@@ -281,8 +281,8 @@
    "pos": "TE",
    "price": 360,
    "prob": 0.2383,
-   "profit": 0.0,
-   "result": "void",
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "TB",
    "week": 13
@@ -301,8 +301,8 @@
    "pos": "WR",
    "price": 410,
    "prob": 0.2165,
-   "profit": 0.0,
-   "result": "void",
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "TB",
    "week": 13
@@ -341,8 +341,8 @@
    "pos": "QB",
    "price": 600,
    "prob": 0.2061,
-   "profit": 0.0,
-   "result": "void",
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "DEN",
    "week": 13
@@ -361,8 +361,8 @@
    "pos": "WR",
    "price": 550,
    "prob": 0.2045,
-   "profit": 0.0,
-   "result": "void",
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "MIA",
    "week": 13
@@ -381,8 +381,8 @@
    "pos": "WR",
    "price": 155,
    "prob": 0.4268,
-   "profit": 0.0,
-   "result": "void",
+   "profit": 155.0,
+   "result": "won",
    "season": 2026,
    "team": "PHI",
    "week": 13
@@ -401,8 +401,8 @@
    "pos": "TE",
    "price": 210,
    "prob": 0.3538,
-   "profit": 0.0,
-   "result": "void",
+   "profit": 210.0,
+   "result": "won",
    "season": 2026,
    "team": "ARI",
    "week": 13
@@ -469,7 +469,7 @@
   },
   "2026_18_CLE_CIN|00-0038597": {
    "close": 185,
-   "closeAt": "2026-12-07T01:26+00:00",
+   "closeAt": "2026-12-07T01:30+00:00",
    "closeProb": 0.3792,
    "flaggedAt": "2026-12-06T22:04+00:00",
    "game": "2026_18_CLE_CIN",
@@ -486,7 +486,7 @@
   },
   "2026_18_CLE_CIN|00-0040663": {
    "close": 340,
-   "closeAt": "2026-12-07T01:26+00:00",
+   "closeAt": "2026-12-07T01:30+00:00",
    "closeProb": 0.2657,
    "flaggedAt": "2026-12-06T22:04+00:00",
    "game": "2026_18_CLE_CIN",
@@ -503,7 +503,7 @@
   },
   "2026_18_CLE_CIN|00-0041037": {
    "close": 380,
-   "closeAt": "2026-12-07T01:26+00:00",
+   "closeAt": "2026-12-07T01:30+00:00",
    "closeProb": 0.2253,
    "flaggedAt": "2026-12-07T01:07+00:00",
    "game": "2026_18_CLE_CIN",
@@ -520,7 +520,7 @@
   },
   "2026_18_CLE_CIN|00-0041547": {
    "close": 390,
-   "closeAt": "2026-12-07T01:26+00:00",
+   "closeAt": "2026-12-07T01:30+00:00",
    "closeProb": 0.2562,
    "flaggedAt": "2026-12-06T22:04+00:00",
    "game": "2026_18_CLE_CIN",
@@ -542,5 +542,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-07T01:26+00:00"
+ "updated": "2026-12-07T01:30+00:00"
 }
