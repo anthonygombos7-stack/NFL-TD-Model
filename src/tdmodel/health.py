@@ -15,7 +15,9 @@ def check():
     up = pred[pred["upcoming"] == True]
     nxt = int(up["week"].min()) if len(up) else None
     n = int((up["week"] == nxt).sum()) if nxt else 0
-    ok("predictions", n >= 150 or nxt is None, f"{n} players priced for week {nxt}")
+    # games already played drop off the board during the week, so judge by players per game still to come (about 26 normally)
+    g = int(up.loc[up["week"] == nxt, "game_id"].nunique()) if nxt else 0
+    ok("predictions", nxt is None or (g > 0 and n >= 20 * g), f"{n} players priced for week {nxt} ({g} games left)")
     try:
         e = pd.read_csv(RAW + "espn_injuries.csv")
         ok("injuries", len(e) >= 100, f"{len(e)} players on ESPN's injury report")
