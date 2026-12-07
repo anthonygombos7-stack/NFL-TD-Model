@@ -67,15 +67,27 @@ def updateTrack(pred, prices):
     # nflverse posts each game's player stats a while after the final score; until a game has any player rows, don't grade it
     # (a play marked void by mistake while the stats were missing is graded again once they arrive)
     loaded = set(played.index.get_level_values(0))
+    # a player with no stat line either sat out (void, as FanDuel voids him) or played without a touch (a loss); snap counts
+    # tell the two apart, so wait for them before calling it
+    snapFile = DATA + f"seasons/snaps_{int(pred['season'].max())}.csv"
+    snaps = pd.read_csv(snapFile) if os.path.exists(snapFile) else pd.DataFrame(columns=["game_id", "pfr_player_id", "offense_snaps"])
+    pfr = pd.read_csv(RAW + "players.csv", low_memory=False).set_index("gsis_id")["pfr_id"].to_dict()
+    snapGames = set(snaps["game_id"])
+    snapped = set(zip(snaps.loc[snaps["offense_snaps"] > 0, "game_id"], snaps.loc[snaps["offense_snaps"] > 0, "pfr_player_id"]))
     for key, p in plays.items():
-        if p.get("result") == "void" and (p["game"] not in loaded or (p["game"], p["playerId"]) in played.index):
+        if p.get("result") == "void":  # re-decided every run, so an early call never sticks
             p.pop("result"); p.pop("profit", None); p.pop("clv", None)
         if p.get("result") or p["game"] not in games.index or pd.isna(games.loc[p["game"], "home_score"]) or p["game"] not in loaded:
+            continue
+        if (p["game"], p["playerId"]) not in played.index and p["game"] not in snapGames:
+            p.pop("result", None)
             continue
         if (p["game"], p["playerId"]) in played.index:
             won = float(played.loc[(p["game"], p["playerId"]), "tds"]) > 0
             p["result"] = "won" if won else "lost"
             p["profit"] = profit(p["price"], won)
+        elif (p["game"], pfr.get(p["playerId"])) in snapped:
+            p["result"], p["profit"] = "lost", -STAKE
         else:
             p["result"], p["profit"] = "void", 0.0
         p["clv"] = round(implied(p["close"]) - implied(p["price"]), 4)
