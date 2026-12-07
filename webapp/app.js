@@ -67,7 +67,7 @@ const wxText = (g) => { const w = g.wx; if (!w) return ""; const bits = [];
   return bits.join(", "); };
 const injury = (r) => !r.inj ? "" : r.inj === "May return" ? `<span class="inj" title="Injured now; may be back by this week">IR?</span>` : `<span class="inj" title="${esc(r.inj)} on the injury report">${esc(r.inj[0])}</span>`;
 const bar = (p, cut = 22) => { const w = Math.max(2, Math.min(100, p * 100 / 0.75)); const out = w < cut; return `<div class="bar"><i style="width:${w}%"></i><em class="${out ? "out" : ""}" style="${out ? `left:calc(${w}% + 6px)` : ""}">${pct(p)}</em></div>`; };
-const result = (r) => r.td > 0 ? `<span class="hit">${r.td > 1 ? r.td + " TD" : "TD"}</span>` : `<span class="miss">No</span>`;
+const result = (r) => r.td == null ? `<span class="sub">To play</span>` : r.td > 0 ? `<span class="hit">${r.td > 1 ? r.td + " TD" : "TD"}</span>` : `<span class="miss">No</span>`;
 // grade: the model's chance, on the scale an anytime TD bettor thinks in
 const GRADES = [[0.55, "A+", "a"], [0.45, "A", "a"], [0.38, "B+", "b"], [0.30, "B", "b"], [0.24, "C+", "c"], [0.18, "C", "c"], [0.12, "D", "d"], [0, "F", "f"]];
 const gradeOf = (p) => GRADES.find(([t]) => p >= t);
