@@ -1,10 +1,10 @@
 {
- "checked": "2026-12-07T01:07+00:00",
- "healthy": false,
+ "checked": "2026-12-07T01:26+00:00",
+ "healthy": true,
  "checks": {
   "predictions": {
-   "ok": false,
-   "detail": "50 players priced for week 13"
+   "ok": true,
+   "detail": "50 players priced for week 13 (2 games left)"
   },
   "injuries": {
    "ok": true,
