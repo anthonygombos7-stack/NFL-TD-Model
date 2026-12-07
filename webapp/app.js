@@ -514,6 +514,13 @@ function renderTrack() {
     [`${o.beatClose} of ${o.bets}`, `beat FanDuel's closing price (avg ${o.clv > 0 ? "+" : ""}${(o.clv * 100).toFixed(1)} pts)`],
   ].map(([b, t]) => `<div class="panel stat"><b class="${typeof b === "string" && b.startsWith("−") ? "lostc" : ""}">${b}</b><span>${t}</span></div>`).join("") :
     `<p class="note">No graded plays yet. Plays are logged from today's prices and graded after their games, so the first results show after this week's games.</p>`;
+  const X = T.top10, xo = X && X.overall;
+  $("top10Stats").innerHTML = xo && xo.bets ? [
+    [money(xo.profit), `profit on ${xo.bets} graded picks at $${T.stake} each (ROI ${(xo.roi * 100).toFixed(1)}%)`],
+    [`${xo.won}–${xo.bets - xo.won}`, `won–lost (model expected ${xo.expected.toFixed(1)} wins)`],
+  ].map(([b, t]) => `<div class="panel stat"><b class="${typeof b === "string" && b.startsWith("−") ? "lostc" : ""}">${b}</b><span>${t}</span></div>`).join("") : `<p class="note">Fills in as this week's games finish.</p>`;
+  $("top10Table").innerHTML = xo && xo.bets ? `<tr><th>Week</th><th>Graded</th><th>Won</th><th>Expected</th><th>Profit</th><th>ROI</th></tr>` + Object.entries(X.weeks).filter(([, w]) => w.graded).reverse().map(([k, w]) =>
+    `<tr><td>${k}</td><td>${w.graded} of ${w.picked}</td><td>${w.won}</td><td>${w.expected.toFixed(1)}</td><td class="${w.profit < 0 ? "lostc" : "won"}">${money(w.profit)}</td><td>${(w.roi * 100).toFixed(0)}%</td></tr>`).join("") : "";
   const rows = T.plays.slice().reverse();
   $("trackTable").innerHTML = `<tr><th>Play</th><th>Wk</th><th>Chance</th><th>Bet at</th><th>Close</th><th>Result</th><th>$100</th></tr>` + (rows.map((p) =>
     `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)} ${esc(p.team)} vs ${esc(p.opp)}</span></td><td>${p.week}</td><td>${pct(p.prob)}</td><td>${fmtOdds(p.price)}</td><td>${p.close != null ? fmtOdds(p.close) : "–"}</td>

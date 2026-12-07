@@ -33,6 +33,13 @@ def qualifies(r, m):
 def profit(price, won):
     dec = 1 + price / 100 if price > 0 else 1 + 100 / -price
     return round(STAKE * (dec - 1), 2) if won else -STAKE
+def snapInfo(pred):
+    # snap counts tell apart a player who sat out (void) from one who played without a touch (a loss)
+    snapFile = DATA + f"seasons/snaps_{int(pred['season'].max())}.csv"
+    snaps = pd.read_csv(snapFile) if os.path.exists(snapFile) else pd.DataFrame(columns=["game_id", "pfr_player_id", "offense_snaps"])
+    pfr = pd.read_csv(RAW + "players.csv", low_memory=False).set_index("gsis_id")["pfr_id"].to_dict()
+    on = snaps[snaps["offense_snaps"] > 0]
+    return set(snaps["game_id"]), set(zip(on["game_id"], on["pfr_player_id"])), pfr
 def updateTrack(pred, prices):
     track = load()
     plays = track["plays"]
@@ -67,13 +74,7 @@ def updateTrack(pred, prices):
     # nflverse posts each game's player stats a while after the final score; until a game has any player rows, don't grade it
     # (a play marked void by mistake while the stats were missing is graded again once they arrive)
     loaded = set(played.index.get_level_values(0))
-    # a player with no stat line either sat out (void, as FanDuel voids him) or played without a touch (a loss); snap counts
-    # tell the two apart, so wait for them before calling it
-    snapFile = DATA + f"seasons/snaps_{int(pred['season'].max())}.csv"
-    snaps = pd.read_csv(snapFile) if os.path.exists(snapFile) else pd.DataFrame(columns=["game_id", "pfr_player_id", "offense_snaps"])
-    pfr = pd.read_csv(RAW + "players.csv", low_memory=False).set_index("gsis_id")["pfr_id"].to_dict()
-    snapGames = set(snaps["game_id"])
-    snapped = set(zip(snaps.loc[snaps["offense_snaps"] > 0, "game_id"], snaps.loc[snaps["offense_snaps"] > 0, "pfr_player_id"]))
+    snapGames, snapped, pfr = snapInfo(pred)
     for key, p in plays.items():
         if p.get("result") == "void":  # re-decided every run, so an early call never sticks
             p.pop("result"); p.pop("profit", None); p.pop("clv", None)
@@ -110,14 +111,51 @@ def archivePrices(pred, prices, started, stamp, games):
                                                   "fd": m.get("fd"), "mkt": None if m.get("mkt") is None else round(m["mkt"], 4), "n": m.get("n"),
                                                   "fd1": m.get("fd1"), "open": m.get("open"), "range": m.get("range"), "best": m.get("best"), "at": stamp}
     played = pred[pred["upcoming"] != True].set_index(["game_id", "playerId"])
+    loaded = set(played.index.get_level_values(0))
+    snapGames, snapped, pfr = snapInfo(pred)
     for key, a in arc.items():
-        if "td" in a:
+        if a.get("td") is not None or a.get("void"):
             continue
         gid, pid = key.split("|")
-        if gid in games.index and not pd.isna(games.loc[gid, "home_score"]):
-            a["td"] = int(played.loc[(gid, pid), "tds"]) if (gid, pid) in played.index else None
+        if gid not in games.index or pd.isna(games.loc[gid, "home_score"]) or gid not in loaded:
+            continue
+        if (gid, pid) in played.index:
+            a["td"] = int(played.loc[(gid, pid), "tds"])
+            a.pop("void", None)
+        elif (gid, pfr.get(pid)) in snapped:
+            a["td"] = 0
+        elif gid in snapGames:
+            a["void"] = True
     with open(ARCHIVE, "w") as f:
         json.dump(arc, f, separators=(",", ":"), sort_keys=True)
+def top10():
+    # the week's 10 most likely scorers (model chance, last price before kickoff), bet at FanDuel's price for $100 each
+    if not os.path.exists(ARCHIVE):
+        return None
+    with open(ARCHIVE) as f:
+        arc = json.load(f)
+    df = pd.DataFrame([dict(a, key=k) for k, a in arc.items() if a.get("fd") is not None])
+    if not len(df):
+        return None
+    df["clv"] = None
+    out, allBets = {}, []
+    for w, g in df.groupby("week"):
+        top = g.nlargest(10, "prob")
+        bets = []
+        for _, a in top.iterrows():
+            res = None if a.get("td") is None or pd.isna(a.get("td")) else bool(a["td"] > 0)
+            if a.get("void") is True:
+                res = "void"
+            bets.append({"prob": float(a["prob"]), "price": int(a["fd"]), "won": res})
+        done = [b for b in bets if b["won"] in (True, False)]
+        prof = sum(profit(b["price"], b["won"]) for b in done)
+        out[int(w)] = {"picked": len(bets), "graded": len(done), "won": sum(b["won"] is True for b in done), "profit": round(prof, 2),
+                       "roi": round(prof / (STAKE * len(done)), 4) if done else None, "expected": round(sum(b["prob"] for b in done), 2)}
+        allBets += done
+    prof = sum(profit(b["price"], b["won"]) for b in allBets)
+    tot = {"bets": len(allBets), "won": sum(b["won"] is True for b in allBets), "profit": round(prof, 2),
+           "roi": round(prof / (STAKE * len(allBets)), 4) if allBets else None, "expected": round(sum(b["prob"] for b in allBets), 2)}
+    return {"overall": tot, "weeks": dict(sorted(out.items()))}
 def summary(track):
     plays = list(track["plays"].values())
     graded = [p for p in plays if p.get("result") in ("won", "lost")]
@@ -131,5 +169,5 @@ def summary(track):
     weeks = {}
     for p in graded:
         weeks.setdefault(p["week"], []).append(p)
-    return {"stake": STAKE, "overall": block(graded), "weeks": {w: block(ps) for w, ps in sorted(weeks.items())},
+    return {"stake": STAKE, "overall": block(graded), "weeks": {w: block(ps) for w, ps in sorted(weeks.items())}, "top10": top10(),
             "plays": sorted(plays, key=lambda p: (p["week"], p.get("result") is None, -p["prob"] + implied(p["price"])))}
