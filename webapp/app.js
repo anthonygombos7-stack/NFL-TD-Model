@@ -527,10 +527,10 @@ function renderTrack() {
   const X = T.top10, xo = X && X.overall;
   $("top10Stats").innerHTML = xo && xo.bets ? [
     [`${xo.won}–${xo.bets - xo.won}`, `top-10 picks scored–missed (model expected ${xo.expected.toFixed(1)})`],
-    [money(xo.profit), `profit at $${T.stake} on ${xo.priced} picks with a FanDuel price (ROI ${xo.roi != null ? (xo.roi * 100).toFixed(1) : "–"}%). Small sample so far.`],
+    [xo.roi != null ? `${xo.roi > 0 ? "+" : xo.roi < 0 ? "−" : ""}${Math.abs(xo.roi * 100).toFixed(1)}%` : "–", `ROI: $${xo.priced * T.stake} risked, $${Math.round(xo.priced * T.stake + xo.profit).toLocaleString("en-US")} returned (${money(xo.profit)}) at $${T.stake} a pick. Small sample so far.`],
   ].map(([b, t]) => `<div class="panel stat"><b class="${typeof b === "string" && b.startsWith("−") ? "lostc" : ""}">${b}</b><span>${t}</span></div>`).join("") : `<p class="note">Fills in as this week's games finish.</p>`;
-  $("top10Table").innerHTML = xo && xo.bets ? `<tr><th>Week</th><th>Graded</th><th>Scored</th><th>Expected</th><th>Priced</th><th>Profit</th><th>ROI</th></tr>` + Object.entries(X.weeks).filter(([, w]) => w.graded).reverse().map(([k, w]) =>
-    `<tr><td>${k}</td><td>${w.graded} of ${w.picked}</td><td>${w.won}</td><td>${w.expected.toFixed(1)}</td><td>${w.priced}</td><td class="${w.profit < 0 ? "lostc" : "won"}">${money(w.profit)}</td><td>${w.roi != null ? (w.roi * 100).toFixed(0) + "%" : "–"}</td></tr>`).join("") : "";
+  $("top10Table").innerHTML = xo && xo.bets ? `<tr><th>Week</th><th>Graded</th><th>Scored</th><th>Expected</th><th>Priced</th><th>ROI</th><th>Profit</th></tr>` + Object.entries(X.weeks).filter(([, w]) => w.graded).reverse().map(([k, w]) =>
+    `<tr><td>${k}</td><td>${w.graded} of ${w.picked}</td><td>${w.won}</td><td>${w.expected.toFixed(1)}</td><td>${w.priced}</td><td class="${w.profit < 0 ? "lostc" : "won"}">${w.roi != null ? (w.roi * 100).toFixed(0) + "%" : "–"}</td><td>${money(w.profit)}</td></tr>`).join("") : "";
   const rows = T.plays.slice().reverse();
   $("trackTable").innerHTML = `<tr><th>Play</th><th>Wk</th><th>Chance</th><th>Bet at</th><th>Close</th><th>Result</th><th>$100</th></tr>` + (rows.map((p) =>
     `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)} ${esc(p.team)} vs ${esc(p.opp)}</span></td><td>${p.week}</td><td>${pct(p.prob)}</td><td>${fmtOdds(p.price)}</td><td>${p.close != null ? fmtOdds(p.close) : "–"}</td>
