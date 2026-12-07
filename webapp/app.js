@@ -292,6 +292,7 @@ function renderResults() {
   const list = byWeek[wk];
   const w = weekInfo[wk];
   $("lastTitle").textContent = `Week ${wk} results`;
+  $("weekHead").textContent = `Week ${wk}: top 25 and week by week`;
   $("lastStats").innerHTML = [
     [`${w.topHits} of 10`, `top-10 picks scored (model expected ${(w.topPredicted * 10).toFixed(1)})`],
     [w.scorers, `players scored (model expected ${w.predicted.toFixed(0)})`],

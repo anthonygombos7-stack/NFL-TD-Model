@@ -216,6 +216,10 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
   nav button { font-size: 15px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
   nav button[aria-selected="true"] { background: var(--turf); border-color: var(--turf); color: var(--surface); }
 }
+  .sect { margin: 30px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 18px; }
+  .recgroup { margin-top: 10px; }
+  .reclabel { font-weight: 700; margin: 4px 0 6px; }
+  .reclabel .sub { font-weight: 400; margin-left: 6px; }
 </style>
 </head>
 <body>
@@ -270,17 +274,19 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
     <h2 id="lastTitle">Results</h2>
     <p class="lede">What the model said before kickoff and who scored. These are true out-of-sample picks: this season is predicted by a model trained only on earlier seasons.</p>
     <div class="stats" id="lastStats"></div>
+    <h3 class="sect">Season record at $100 a bet</h3>
+    <div class="recgroup"><div class="reclabel">Top plays <span class="sub">edge picks, logged at FanDuel's price</span></div><div class="stats" id="trackStats"></div></div>
+    <div class="recgroup"><div class="reclabel">Top 10 each week <span class="sub">the ten most likely scorers, tracked since week 13</span></div><div class="stats" id="top10Stats"></div></div>
+    <h3 class="sect" id="weekHead">This week's picks</h3>
     <div class="two">
       <div class="panel scroll"><table id="lastTable"></table></div>
       <div class="panel scroll"><table id="weeksTable"></table></div>
     </div>
-    <h2 style="margin-top:28px">Top plays record</h2>
+    <h3 class="sect">Top plays log</h3>
     <p class="lede">Every player who qualified as a Top play, logged automatically at FanDuel's price when he first qualified and graded after the game, at $100 a bet. "Beat the close" means FanDuel's price shortened toward the model by kickoff, the best early sign the edges are real.</p>
-    <div class="stats" id="trackStats"></div>
     <div class="panel scroll"><table id="trackTable"></table></div>
-    <h3>Top 10 each week, $100 on every one</h3>
-    <p class="note">The week's ten most likely scorers (model chance, last FanDuel price before kickoff). Players who sat out are left out. Tracking started with week 13.</p>
-    <div class="stats" id="top10Stats"></div>
+    <h3 class="sect">Top 10 by week</h3>
+    <p class="note">The week's ten most likely scorers (model chance, last FanDuel price before kickoff), $100 on each. Players who sat out are left out.</p>
     <div class="panel scroll"><table id="top10Table"></table></div>
   </section>
   <section id="view-bets" hidden>
