@@ -135,15 +135,20 @@ def top10(pred):
         return None
     with open(ARCHIVE) as f:
         arc = json.load(f)
+    manual = {}
+    if os.path.exists(DATA + "manual_prices.json"):
+        with open(DATA + "manual_prices.json") as f:
+            manual = {k: v for k, v in json.load(f).items() if not k.startswith("_")}
     weeks = sorted({a["week"] for a in arc.values()})
     out, allBets = {}, []
     for w in weeks:
         g = pred[pred["week"] == w]
         bets = []
         for _, r in g.nlargest(10, "prob").iterrows():
-            a = arc.get(f"{r['game_id']}|{r['playerId']}") or {}
+            key = f"{r['game_id']}|{r['playerId']}"
+            a = arc.get(key) or {}
             done = r["upcoming"] != True
-            bets.append({"prob": float(r["prob"]), "price": a.get("fd"), "won": bool(r["tds"] > 0) if done else None})
+            bets.append({"prob": float(r["prob"]), "price": a.get("fd") if a.get("fd") is not None else manual.get(key), "won": bool(r["tds"] > 0) if done else None})
         done = [b for b in bets if b["won"] is not None]
         priced = [b for b in done if b["price"] is not None]
         prof = sum(profit(b["price"], b["won"]) for b in priced)
