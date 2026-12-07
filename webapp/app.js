@@ -528,6 +528,8 @@ function legStatus(l) {
   const rows = byWeek[l.w] || []; const g = gamesById[l.g];
   const r = rows.find((x) => x.id === l.id && x.g === l.g);
   if (!g || g.awayScore == null) return "pending";
+  // the final score posts before player stats do: with no stats for the game yet, wait instead of calling it void
+  if (!rows.some((x) => x.g === l.g && x.td != null)) return "pending";
   if (!r || r.td == null) return "void";
   return r.td > 0 ? "won" : "lost";
 }

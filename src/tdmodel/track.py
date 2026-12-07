@@ -64,8 +64,13 @@ def updateTrack(pred, prices):
                           "market": round(m["mkt"], 4) if m.get("mkt") is not None else None, "close": int(m["fd"]), "closeAt": stamp}
     # grade finished games
     played = pred[pred["upcoming"] != True].set_index(["game_id", "playerId"])
+    # nflverse posts each game's player stats a while after the final score; until a game has any player rows, don't grade it
+    # (a play marked void by mistake while the stats were missing is graded again once they arrive)
+    loaded = set(played.index.get_level_values(0))
     for key, p in plays.items():
-        if p.get("result") or p["game"] not in games.index or pd.isna(games.loc[p["game"], "home_score"]):
+        if p.get("result") == "void" and (p["game"] not in loaded or (p["game"], p["playerId"]) in played.index):
+            p.pop("result"); p.pop("profit", None); p.pop("clv", None)
+        if p.get("result") or p["game"] not in games.index or pd.isna(games.loc[p["game"], "home_score"]) or p["game"] not in loaded:
             continue
         if (p["game"], p["playerId"]) in played.index:
             won = float(played.loc[(p["game"], p["playerId"]), "tds"]) > 0
