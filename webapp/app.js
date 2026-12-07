@@ -297,8 +297,13 @@ function renderResults() {
     [`${w.topHits} of 10`, `top-10 picks scored (model expected ${(w.topPredicted * 10).toFixed(1)})`],
     [w.scorers, `players scored (model expected ${w.predicted.toFixed(0)})`],
   ].map(([b, s]) => `<div class="panel stat"><b>${b}</b><span>${s}</span></div>`).join("");
-  $("lastTable").innerHTML = `<tr><th>Top 25 picks</th><th>Chance</th><th>Scored</th></tr>` + list.slice(0, 25).map((r) =>
-    `<tr data-open="${esc(r.id)}" style="cursor:pointer"><td>${esc(name(r.id))} <span class="sub">${esc(P[r.id]?.pos)} ${esc(r.t)}</span></td><td>${pct(r.p)}</td><td>${result(r)}</td></tr>`).join("");
+  const CL = D.closing || {};
+  const per100 = (price, scored) => scored ? (price > 0 ? price : 10000 / -price) : -100;
+  $("lastTable").innerHTML = `<tr><th>Top 25 picks</th><th>Chance</th><th title="FanDuel's last price before kickoff">FD close</th><th>Scored</th><th title="Result of a $100 bet at that price">$100</th></tr>` + list.slice(0, 25).map((r) => {
+    const c = CL[`${r.g}|${r.id}`], done = r.td != null;
+    return `<tr data-open="${esc(r.id)}" style="cursor:pointer"><td>${esc(name(r.id))} <span class="sub">${esc(P[r.id]?.pos)} ${esc(r.t)}</span></td><td>${pct(r.p)}</td><td>${c != null ? fmtOdds(c) : "–"}</td><td>${result(r)}</td>
+      <td class="${c != null && done ? (r.td > 0 ? "won" : "lostc") : ""}">${c != null && done ? money(per100(c, r.td > 0)) : "–"}</td></tr>`;
+  }).join("");
   $("weeksTable").innerHTML = `<tr><th>Week</th><th>Top 10 hit</th><th>Expected</th><th>Scorers</th><th>Expected</th><th title="Lower is better; backtest average is about 0.477">Log loss</th></tr>` + D.weeks.filter((x) => x.status === "played").reverse().map((x) =>
     `<tr><td>Week ${x.week}</td><td>${x.topHits}</td><td>${(x.topPredicted * 10).toFixed(1)}</td><td>${x.scorers}</td><td>${x.predicted.toFixed(0)}</td><td>${x.logLoss != null ? x.logLoss.toFixed(3) : "–"}</td></tr>`).join("");
 }

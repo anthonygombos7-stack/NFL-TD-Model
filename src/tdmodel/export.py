@@ -164,6 +164,14 @@ def exportSite():
     from src.tdmodel.track import updateTrack, top10, summary as trackSummary
     track = trackSummary(updateTrack(pred, fanduel))
     track["top10"] = top10(pred)
+    # FanDuel's last price before kickoff for every priced player (saved archive, plus any typed in by hand), shown beside results
+    closing = {}
+    if os.path.exists(DATA + "price_archive.json"):
+        with open(DATA + "price_archive.json") as f:
+            closing = {k: v["fd"] for k, v in json.load(f).items() if v.get("fd") is not None}
+    if os.path.exists(DATA + "manual_prices.json"):
+        with open(DATA + "manual_prices.json") as f:
+            closing |= {k: v for k, v in json.load(f).items() if not k.startswith("_")}
     games = pd.read_csv(RAW + "games.csv")
     h = report["chosen"]["halflife"]
     season = int(pred["season"].max())
@@ -237,7 +245,7 @@ def exportSite():
                          "logLoss": float(-(np.where(g["tds"] > 0, np.log(g["prob"].clip(0.001, 0.999)), np.log(1 - g["prob"].clip(0.001, 0.999)))).mean())})
         weeks.append(item)
     data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
-            "teamNames": TEAM_NAMES, "missing": missing, "sim": simParams(), "track": track, "defense": defenseTable(season),
+            "teamNames": TEAM_NAMES, "missing": missing, "sim": simParams(), "track": track, "closing": closing, "defense": defenseTable(season),
             "odds": {"fetched": odds.get("fetched"), "remaining": odds.get("remaining"), "matched": sum(v.get("fd") is not None for v in fanduel.values()),
                      "books": len({p.get("book", "fanduel") for p in odds.get("prices", [])})} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report, "transparency": transparency(pred, odds)}
     with open(OUTPUT, "w") as f:
