@@ -84,6 +84,7 @@
    "close": 650,
    "closeAt": "2026-12-08T01:11+00:00",
    "closeProb": 0.2118,
+   "clv": -0.0205,
    "flaggedAt": "2026-12-04T00:01+00:00",
    "game": "2026_13_DAL_SEA",
    "market": 0.1667,
@@ -93,6 +94,8 @@
    "pos": "WR",
    "price": 550,
    "prob": 0.2308,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "SEA",
    "week": 13
@@ -551,5 +554,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-08T11:19+00:00"
+ "updated": "2026-12-08T12:27+00:00"
 }
