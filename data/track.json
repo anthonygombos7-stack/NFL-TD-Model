@@ -479,6 +479,54 @@
    "team": "WAS",
    "week": 13
   },
+  "2026_14_KC_CIN|00-0041013": {
+   "close": 280,
+   "closeAt": "2026-12-08T16:28+00:00",
+   "flaggedAt": "2026-12-08T16:28+00:00",
+   "game": "2026_14_KC_CIN",
+   "market": 0.2703,
+   "name": "Emmett Johnson",
+   "opp": "CIN",
+   "playerId": "00-0041013",
+   "pos": "RB",
+   "price": 280,
+   "prob": 0.3543,
+   "season": 2026,
+   "team": "KC",
+   "week": 14
+  },
+  "2026_14_LA_SF|00-0041052": {
+   "close": 500,
+   "closeAt": "2026-12-08T16:28+00:00",
+   "flaggedAt": "2026-12-08T16:28+00:00",
+   "game": "2026_14_LA_SF",
+   "market": 0.18,
+   "name": "Kaelon Black",
+   "opp": "LA",
+   "playerId": "00-0041052",
+   "pos": "RB",
+   "price": 500,
+   "prob": 0.2085,
+   "season": 2026,
+   "team": "SF",
+   "week": 14
+  },
+  "2026_14_LA_SF|00-0041510": {
+   "close": 850,
+   "closeAt": "2026-12-08T16:28+00:00",
+   "flaggedAt": "2026-12-08T16:28+00:00",
+   "game": "2026_14_LA_SF",
+   "market": 0.1292,
+   "name": "Max Klare",
+   "opp": "SF",
+   "playerId": "00-0041510",
+   "pos": "TE",
+   "price": 850,
+   "prob": 0.2158,
+   "season": 2026,
+   "team": "LA",
+   "week": 14
+  },
   "2026_18_CLE_CIN|00-0038597": {
    "close": 185,
    "closeAt": "2026-12-07T21:18+00:00",
@@ -554,5 +602,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-08T14:36+00:00"
+ "updated": "2026-12-08T16:28+00:00"
 }
