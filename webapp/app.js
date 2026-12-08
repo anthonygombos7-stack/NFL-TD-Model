@@ -24,7 +24,7 @@ D.preds.forEach((r) => { (byWeek[r.w] = byWeek[r.w] || []).push(r); });
 const weekInfo = Object.fromEntries(D.weeks.map((w) => [w.week, w]));
 const lastPlayed = Math.max(0, ...D.weeks.filter((w) => w.status === "played").map((w) => w.week));
 const resultsWeek = Math.max(0, ...D.weeks.filter((w) => w.status === "played" || w.partial).map((w) => w.week));
-const state = { week: D.nextWeek || lastPlayed, pos: "ALL", game: "", edgeOnly: false, mktOnly: false, top: false, odds: {}, slip: [], slipOdds: "" };
+const state = { week: D.nextWeek || lastPlayed, pos: "ALL", game: "", edgeOnly: false, mktOnly: false, top: false, two: false, odds: {}, slip: [], slipOdds: "" };
 // Top plays: bets you'd actually make. A real chance (20%+), a FanDuel price at least 2 points under the model's chance,
 // and no red flags: not on the injury report, not just back from an absence, and the other books don't sit far below the model
 // (a 10+ point gap usually means news the model hasn't seen). Ranked by edge.
@@ -124,13 +124,15 @@ function renderBoard() {
   if (state.top && !played) list = list.filter((r) => !topFlag(r)).sort((a, b) => kelly(b) - kelly(a));
   if (state.mktOnly && !played) list = list.filter((r) => (fdVsMkt(r) ?? -1) >= 0.02).sort((a, b) => fdVsMkt(b) - fdVsMkt(a));
   if (state.edgeOnly && !played) list = list.filter((r) => priceOf(r) != null).sort((a, b) => (b.p - implied(priceOf(b))) - (a.p - implied(priceOf(a))));
-  list = list.slice(0, 150);
+  const twoP = (r) => simGame(r.g)?.players?.[r.id]?.two ?? 0;
+  if (state.two) list = list.slice().sort((a, b) => twoP(b) - twoP(a));
+  list = list.slice(0, state.two ? 40 : 150);
   const head = `<div class="row head"><span></span><span>Player</span><span class="barcell">Chance to score</span><span class="num fair">Fair</span>${played ? `<span></span><span class="num">Result</span>` : `<span class="num">FanDuel</span><span class="num">Edge</span>`}</div>`;
   const rows = list.map((r) => {
     const p = P[r.id] || {}, inSlip = state.slip.includes(r.id);
     return `<div class="row" data-open="${esc(r.id)}">
       <span class="rank">${played ? `<span class="grade-chip">${gradeOf(r.p)[1]}</span>` : `<button class="add" aria-pressed="${inSlip}" aria-label="Add ${esc(p.name)} to slip" data-add="${esc(r.id)}">${inSlip ? "✓" : "+"}</button>`}</span>
-      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}${wxCond(r.wx) ? `<span class="wxb">${wxCond(r.wx)}</span>` : ""}${played ? "" : marketTags(r)}</b><small><span class="pos">${esc(p.pos)}</span>${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms${!played && r.mk && r.mk.mkt != null ? ` · market ${fair(r.mk.mkt)}` : ""}${!played && r.mk && r.mk.best && r.mk.best[1] !== "FanDuel" && (r.mk.fd == null || r.mk.best[0] > r.mk.fd) ? ` · best ${fmtOdds(r.mk.best[0])} ${esc(r.mk.best[1])}` : ""}</small></span>
+      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}${wxCond(r.wx) ? `<span class="wxb">${wxCond(r.wx)}</span>` : ""}${played ? "" : marketTags(r)}</b><small><span class="pos">${esc(p.pos)}</span>${state.two ? `<b>2+ TD ${pct(twoP(r), 1)} (${fair(twoP(r))})</b> · ` : ""}${hitText(r.id, state.week)}${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms${!played && r.mk && r.mk.mkt != null ? ` · market ${fair(r.mk.mkt)}` : ""}${!played && r.mk && r.mk.best && r.mk.best[1] !== "FanDuel" && (r.mk.fd == null || r.mk.best[0] > r.mk.fd) ? ` · best ${fmtOdds(r.mk.best[0])} ${esc(r.mk.best[1])}` : ""}</small></span>
       <span class="barcell">${bar(r.p)}</span>
       <span class="num fair">${fair(r.p)}</span>
       ${played ? `<span></span><span class="res">${result(r)}</span>` :
@@ -198,9 +200,9 @@ function simGame(gid) {
   const index = {}, out = { teams, res, index, players: {} };
   let j = 0;
   teams.forEach((t) => t.rows.forEach((r) => {
-    let a = 0, fst = 0;
-    for (let s = 0; s < SIMS; s++) { if (res.tds[s * res.n + j]) a++; if (res.first[s] === j) fst++; }
-    index[r.id] = j; out.players[r.id] = { any: a / SIMS, first: fst / SIMS }; j++;
+    let a = 0, fst = 0, two = 0;
+    for (let s = 0; s < SIMS; s++) { if (res.tds[s * res.n + j]) a++; if (res.tds[s * res.n + j] > 1) two++; if (res.first[s] === j) fst++; }
+    index[r.id] = j; out.players[r.id] = { any: a / SIMS, first: fst / SIMS, two: two / SIMS }; j++;
   }));
   out.dist = res.teamN.map((arr) => { const d = [0, 0, 0, 0, 0, 0]; arr.forEach((v) => d[Math.min(v, 5)]++); return d.map((c) => c / SIMS); });
   out.noTD = res.first.reduce((a, v) => a + (v === -1 ? 1 : 0), 0) / SIMS;
@@ -470,6 +472,8 @@ function openReport(id) {
       <label>Odds <input id="betOdds" type="text" value="${priceOf(r) != null ? fmtOdds(priceOf(r)) : ""}" placeholder="+150"></label>
       <label>Stake $ <input id="betStake" type="text" value="100"></label>
       <button class="chip" data-logsingle="${esc(r.id)}">Log anytime TD bet</button><span class="note" id="betDone" style="margin:0"></span></div></div>`}
+    ${hitPanel(r, id, week)}
+    ${trendPanel(id, week)}
     ${simPanel(r)}
     ${marketPanel(r)}
     <div class="panel why"><h3 style="margin:0">Why ${letter}</h3><ul>${why.map((w) => `<li class="${w.cls}">${esc(w.text)}</li>`).join("")}</ul>
@@ -484,12 +488,43 @@ function openReport(id) {
   document.querySelector(".sheet").scrollTop = 0;
   document.querySelector(".sheet").focus();
 }
+// ---------- hit rates and role trends (this season's game log, only games before the week shown) ----------
+// log columns: week, opponent, snap share, carries, targets, red-zone, inside-5, end-zone targets, xTD, TDs
+const logBefore = (id, week) => (P[id]?.log || []).filter((l) => l[0] < week);
+const scored = (ls) => `${ls.filter((l) => l[9] > 0).length} of ${ls.length}`;
+function hitText(id, week) { const l = logBefore(id, week).slice(-5); return l.length ? `scored ${scored(l)} · ` : ""; }
+function hitPanel(r, id, week) {
+  const log = logBefore(id, week);
+  if (!log.length) return "";
+  const line = (k, ls) => ls.length ? `<div class="kv"><span>${k}</span><b>${scored(ls)} (${pct(ls.filter((l) => l[9] > 0).length / ls.length)})</b></div>` : "";
+  const atHome = (l) => { const g = D.games.find((x) => x.week === l[0] && (x.home === l[1] || x.away === l[1])); return g ? g.away === l[1] : null; };
+  // similar defenses: the same third (soft, middle, tough) in touchdowns allowed to his position
+  const pos = P[id].pos, rows = (D.defense || []).filter((d) => d[pos] != null).sort((a, b) => b[pos] - a[pos]);
+  const third = (t) => { const i = rows.findIndex((d) => d.team === t); return i < 0 ? null : Math.floor(i * 3 / rows.length); };
+  const mine = third(r.o);
+  return `<div class="panel why"><h3 style="margin:0">Hit rate (games with a touchdown)</h3>
+    ${line("Last 5 games", log.slice(-5))}${line("This season", log)}
+    ${line(r.h ? "At home" : "On the road", log.filter((l) => atHome(l) === !!r.h))}
+    ${mine == null ? "" : line(`Against ${["soft", "middle", "tough"][mine]} defenses vs ${pos}s, like ${esc(r.o)}`, log.filter((l) => third(l[1]) === mine))}</div>`;
+}
+function trendPanel(id, week) {
+  const log = logBefore(id, week).slice(-8);
+  if (log.length < 2) return "";
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const row = (label, i, fmt, step) => {
+    const v = log.map((l) => l[i] ?? 0), n = Math.min(3, v.length - 1), now = avg(v.slice(-n)), then = avg(v.slice(0, -n)), max = Math.max(...v, 1e-9), d = now - then;
+    return `<div class="trend"><span>${label}<br><small class="sub">last ${n}: ${fmt(now)} · before: ${fmt(then)}</small></span><span class="spark">${v.map((x, k) => `<i style="height:${Math.round(x / max * 100)}%" title="Week ${log[k][0]}: ${fmt(x)}"></i>`).join("")}</span><b class="${d >= step ? "hit" : "miss"}">${d >= step ? "▲ up" : d <= -step ? "▼ down" : "steady"}</b></div>`;
+  };
+  const count = (v) => (Math.round(v * 10) / 10).toString();
+  return `<div class="panel why"><h3 style="margin:0">Role trend</h3>${row("Snap share", 2, (v) => pct(v), 0.07)}${row("Red-zone touches and targets", 5, count, 0.5)}${row("Inside the 5", 6, count, 0.4)}</div>`;
+}
 function simPanel(r) {
   const sim = simGame(r.g); if (!sim || !sim.players[r.id]) return "";
   const me = sim.players[r.id], ti = sim.teams[0].team === r.t ? 0 : 1, dist = sim.dist[ti];
   const atLeast = (k) => dist.slice(k).reduce((a, b) => a + b, 0);
   return `<div class="panel why"><h3 style="margin:0">${SIMS.toLocaleString()} simulated games</h3>
     <div class="kv"><span>Scores (anytime)</span><b>${pct(me.any, 1)} (${fair(me.any)})</b></div>
+    <div class="kv"><span>2+ touchdowns</span><b>${pct(me.two, 1)} (${fair(me.two)})</b></div>
     <div class="kv"><span>First touchdown of the game</span><b>${pct(me.first, 1)} (${fair(me.first)})</b></div>
     ${r.mk && r.mk.fd1 != null ? `<div class="kv"><span>FanDuel first TD</span><b>${fmtOdds(r.mk.fd1)} (${pct(implied(r.mk.fd1), 1)}) · edge <span class="${me.first - implied(r.mk.fd1) > 0 ? "hit" : "miss"}">${me.first - implied(r.mk.fd1) > 0 ? "+" : ""}${((me.first - implied(r.mk.fd1)) * 100).toFixed(1)}</span></b></div>` : ""}
     <div class="kv"><span>${esc(team(r.t))} skill players score 3+ TDs</span><b>${pct(atLeast(3))}</b></div>
@@ -511,7 +546,9 @@ function marketPanel(r) {
     ${m.fd != null ? line("FanDuel", `${fmtOdds(m.fd)} (${pct(implied(m.fd), 1)})`) : ""}
     ${m.best ? line("Best price", `${fmtOdds(m.best[0])} at ${esc(m.best[1])}`) : ""}
     ${m.open ? line(`Since ${openTxt}`, `FanDuel ${m.open[0] != null ? fmtOdds(m.open[0]) : "–"} → ${m.fd != null ? fmtOdds(m.fd) : "–"}`) : ""}
-    ${read ? `<p class="note" style="margin-top:8px">${read} Book prices include their margin, so the market chance runs a few points high.</p>` : ""}</div>`;
+    ${read ? `<p class="note" style="margin-top:8px">${read} Book prices include their margin, so the market chance runs a few points high.</p>` : ""}
+    ${m.books?.length ? `<div class="scroll"><table><tr><th>Sportsbook</th><th>Price</th><th>Implies</th></tr>${m.books.map(([b, o]) => `<tr class="${o === m.books[0][1] ? "bestbook" : ""}"><td>${esc(b)}${o === m.books[0][1] ? " · best" : ""}</td><td>${fmtOdds(o)}</td><td>${pct(implied(o), 1)}</td></tr>`).join("")}</table></div>` : ""}
+    ${m.hist?.length > 1 ? `<h3>Line movement</h3><div class="scroll"><table><tr><th>Pulled</th><th>FanDuel</th><th>Other books</th></tr>${m.hist.map(([t, fd, mk]) => `<tr><td>${esc(new Date(t).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }))}</td><td>${fd == null ? "–" : fmtOdds(fd)}</td><td>${mk == null ? "–" : fair(mk)}</td></tr>`).join("")}</table></div>` : ""}</div>`;
 }
 // ---------- Top plays record ($100 a bet, logged and graded by the hourly run) ----------
 const MIN_PROFIT_BETS = 100; // profit and ROI swing too much on small samples, so they appear once this many plays are graded
@@ -534,6 +571,10 @@ function renderTrack() {
   ].map(([b, t]) => `<div class="panel stat"><b class="${typeof b === "string" && b.startsWith("−") ? "lostc" : ""}">${b}</b><span>${t}</span></div>`).join("") : `<p class="note">Fills in as this week's games finish.</p>`;
   $("top10Table").innerHTML = xo && xo.bets ? `<tr><th>Week</th><th>Graded</th><th>Scored</th><th>Expected</th><th>Priced</th><th>ROI</th><th>Profit</th></tr>` + Object.entries(X.weeks).filter(([, w]) => w.graded).reverse().map(([k, w]) =>
     `<tr><td>${k}</td><td>${w.graded} of ${w.picked}</td><td>${w.won}</td><td>${w.expected.toFixed(1)}</td><td>${w.priced}</td><td class="${w.profit < 0 ? "lostc" : "won"}">${w.roi != null ? (w.roi * 100).toFixed(0) + "%" : "–"}</td><td>${money(w.profit)}</td></tr>`).join("") : "";
+  const split = (title, list) => list.length ? `<tr><th>${title}</th><th>Record</th><th>ROI</th><th>Profit</th><th>CLV</th></tr>` + list.map((s) =>
+    `<tr><td>${esc(s.label)}</td><td>${s.won}–${s.lost}</td><td class="${s.profit < 0 ? "lostc" : "won"}">${(s.roi * 100).toFixed(0)}%</td><td>${money(s.profit)}</td><td>${s.clv > 0 ? "+" : ""}${(s.clv * 100).toFixed(1)}</td></tr>`).join("") : "";
+  $("splitTable").innerHTML = split("Week", Object.entries(T.weeks || {}).filter(([, w]) => w.bets).sort((a, b) => b[0] - a[0]).map(([k, w]) => ({ label: `Week ${k}`, ...w }))) +
+    split("Position", T.byPos || []) + split("Edge when logged", T.byEdge || []) || `<tr><td class="note">Fills in once plays are graded.</td></tr>`;
   const rows = T.plays.slice().reverse();
   $("trackTable").innerHTML = `<tr><th>Play</th><th>Wk</th><th>Chance</th><th>Bet at</th><th>Close</th><th>Result</th><th>$100</th></tr>` + (rows.map((p) =>
     `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)} ${esc(p.team)} vs ${esc(p.opp)}</span></td><td>${p.week}</td><td>${pct(p.prob)}</td><td>${fmtOdds(p.price)}</td><td>${p.close != null ? fmtOdds(p.close) : "–"}</td>
@@ -690,6 +731,59 @@ function renderDefense() {
   $("defTable").innerHTML = `<tr><th>Defense</th>${cols.map(([k, label]) => `<th data-defsort="${k}" ${k === sortKey ? 'aria-sort="ascending"' : ""}>${label}</th>`).join("")}<th>Faces next</th></tr>` +
     sorted.map((r) => `<tr><td>${esc(team(r.team))}</td>${cols.map(([k, , d]) => `<td>${fmt(r[k], d)}<span class="rk">${rank[k][r.team] ?? ""}</span></td>`).join("")}<td>${esc(opp[r.team] || "bye")}</td></tr>`).join("");
 }
+// ---------- alerts: what changed since you last looked, plus notifications while the app is open ----------
+function alertSnapshot(data) {
+  const rows = {};
+  data.preds.filter((r) => r.w === data.nextWeek).forEach((r) => {
+    const fd = r.fd ?? null;
+    const top = fd != null && r.p >= TOP.minChance && !r.inj && !r.ret && !(r.mk?.mkt != null && r.p - r.mk.mkt > TOP.maxModelOverMarket) && r.p - implied(fd) >= TOP.minEdge;
+    rows[r.id] = [fd, r.inj || "", top ? 1 : 0, r.p, data.players[r.id]?.name || r.id];
+  });
+  return { season: data.season, week: data.nextWeek, updated: data.updated, rows };
+}
+function alertDiff(old, now) {
+  if (!old || old.week !== now.week || old.season !== now.season) return [];
+  const out = [], watch = new Set(store.get(`slip-${now.season}-${now.week}`, []));
+  Object.entries(now.rows).forEach(([id, [fd, inj, top, , who]]) => {
+    const was = old.rows[id]; if (!was) return;
+    if (top && !was[2]) out.push(`New top play: ${who} at ${fmtOdds(fd)}`);
+    if ((top || was[2] || watch.has(id)) && fd != null && was[0] != null && Math.abs(implied(fd) - implied(was[0])) >= 0.03) out.push(`${who} moved from ${fmtOdds(was[0])} to ${fmtOdds(fd)}`);
+    if (inj !== was[1] && inj && (was[3] >= 0.2 || watch.has(id))) out.push(`${who} is now listed ${inj}`);
+  });
+  Object.entries(old.rows).forEach(([id, was]) => { if (!now.rows[id] && (was[3] >= 0.2 || watch.has(id))) out.push(`${was[4]} is off the board (likely ruled out)`); });
+  return out;
+}
+function setupAlerts() {
+  let seen = alertSnapshot(D);
+  const news = alertDiff(store.get("alertSeen", null), seen);
+  store.set("alertSeen", seen);
+  const canNotify = "Notification" in window;
+  const draw = () => {
+    const on = canNotify && Notification.permission === "granted" && store.get("notify", false);
+    $("alerts").innerHTML = (news.length ? `<div class="banner"><b>Since your last visit</b><br>${news.slice(0, 8).map(esc).join("<br>")}${news.length > 8 ? `<br>and ${news.length - 8} more` : ""}</div>` : "") +
+      (canNotify ? `<p class="note" style="margin:0 0 10px"><button class="chip" id="notifyBtn" aria-pressed="${on}">${on ? "Alerts on" : "Turn on alerts"}</button> Top plays, price moves and injuries, while the app is open.</p>` : "");
+  };
+  draw();
+  $("alerts").addEventListener("click", async (e) => {
+    if (e.target.id !== "notifyBtn") return;
+    if (store.get("notify", false)) store.set("notify", false);
+    else store.set("notify", (await Notification.requestPermission()) === "granted");
+    draw();
+  });
+  setInterval(async () => {
+    if (!canNotify || !store.get("notify", false)) return;
+    try {
+      const s = await (await fetch(`data.js?t=${Date.now()}`)).text();
+      const now = alertSnapshot(JSON.parse(s.slice(s.indexOf("{"), s.lastIndexOf("}") + 1)));
+      if (now.updated === seen.updated) return;
+      const fresh = alertDiff(seen, now);
+      seen = now;
+      if (!fresh.length) return;
+      news.unshift(...fresh); draw();
+      new Notification("NFL TD PowerScore", { body: fresh.slice(0, 4).join("\n") });
+    } catch (e) { /* offline, or a browser that only allows notifications from a service worker: the banner still updates */ }
+  }, 10 * 60 * 1000);
+}
 function closeReport() { $("drawer").hidden = true; document.body.style.overflow = ""; }
 // ---------- wiring ----------
 function renderAll() { renderBoard(); renderSlip(); renderGames(); renderResults(); renderTrack(); renderBets(); renderDefense(); }
@@ -702,16 +796,16 @@ function show(view) {
 function boot() {
   $("sub").textContent = `${D.season} season`;
   $("foot").innerHTML = `Data from <a href="https://github.com/nflverse" style="color:inherit">nflverse</a>: play-by-play, schedules, Vegas lines, rosters, injury reports, snap counts, Next Gen Stats and Pro Football Reference advanced stats. Updated ${esc(D.updated)}. Not betting advice.<br>© 2026 Anthony Gombos. All rights reserved. The model, code and data on this site may not be copied, redistributed or resold without permission.`;
-  loadWeek(); renderWeekOptions(); renderAll(); renderReport();
+  loadWeek(); renderWeekOptions(); renderAll(); renderReport(); setupAlerts();
   $("weekFilter").addEventListener("change", (e) => { state.week = +e.target.value; loadWeek(); renderWeekOptions(); renderAll(); });
   $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
   $("filters").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     // the three sorted views are one-at-a-time
-    const views = ["top", "edgeOnly", "mktOnly"];
-    if (views.includes(b.id === "topPlays" ? "top" : b.id)) {
-      const key = b.id === "topPlays" ? "top" : b.id, on = !state[key];
-      views.forEach((v) => { state[v] = false; const el = $(v === "top" ? "topPlays" : v); if (el) el.setAttribute("aria-pressed", "false"); });
+    const views = ["top", "edgeOnly", "mktOnly", "two"];
+    if (views.includes(b.id === "topPlays" ? "top" : b.id === "twoTD" ? "two" : b.id)) {
+      const key = b.id === "topPlays" ? "top" : b.id === "twoTD" ? "two" : b.id, on = !state[key];
+      views.forEach((v) => { state[v] = false; const el = $(v === "top" ? "topPlays" : v === "two" ? "twoTD" : v); if (el) el.setAttribute("aria-pressed", "false"); });
       state[key] = on; b.setAttribute("aria-pressed", on);
     }
     else if (b.dataset.pos) { state.pos = b.dataset.pos; document.querySelectorAll("[data-pos]").forEach((c) => c.setAttribute("aria-pressed", c === b)); }

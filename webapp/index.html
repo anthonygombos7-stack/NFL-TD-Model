@@ -227,6 +227,11 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
   .recgroup { margin-top: 10px; }
   .reclabel { font-weight: 700; margin: 4px 0 6px; }
   .reclabel .sub { font-weight: 400; margin-left: 6px; }
+.trend { display: grid; grid-template-columns: minmax(0, 1fr) auto 5em; gap: 10px; align-items: end; padding: 6px 0; font-size: 15px; }
+.trend .spark { display: flex; align-items: flex-end; gap: 3px; height: 28px; }
+.trend .spark i { width: 9px; min-height: 2px; background: var(--turf); border-radius: 2px 2px 0 0; }
+.trend b { text-align: right; white-space: nowrap; }
+.bestbook { background: var(--turf-soft); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -251,6 +256,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
   <section id="view-board">
     <h2 id="boardTitle">This week's touchdown board</h2>
     <p class="lede" id="boardLede"></p>
+    <div id="alerts"></div>
     <div id="boardBanner"></div>
     <div class="layout">
       <div>
@@ -263,6 +269,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
           <button class="chip" data-pos="QB" aria-pressed="false">QB</button>
           <select id="gameFilter" aria-label="Game"><option value="">All games</option></select>
           <button class="chip" id="topPlays" aria-pressed="false">Top plays</button>
+          <button class="chip" id="twoTD" aria-pressed="false">2+ TD</button>
           <button class="chip" id="edgeOnly" aria-pressed="false">Has FanDuel price</button>
           <button class="chip" id="mktOnly" aria-pressed="false" hidden>FanDuel beats market</button>
         </div>
@@ -289,6 +296,9 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
       <div class="panel scroll"><table id="lastTable"></table></div>
       <div class="panel scroll"><table id="weeksTable"></table></div>
     </div>
+    <h3 class="sect">Top plays breakdown</h3>
+    <p class="note">Every graded week, position and edge size, losing ones included. CLV is closing line value: how far FanDuel's price moved toward the model. Small groups swing a lot.</p>
+    <div class="panel scroll"><table id="splitTable"></table></div>
     <h3 class="sect">Top plays log</h3>
     <p class="lede">Every player who qualified as a Top play, logged automatically at FanDuel's price when he first qualified and graded after the game, at $100 a bet. "Beat the close" means FanDuel's price shortened toward the model by kickoff, the best early sign the edges are real.</p>
     <div class="panel scroll"><table id="trackTable"></table></div>
@@ -376,7 +386,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
           <li>Game script it can't foresee: blowouts, early injuries, ejections.</li>
           <li>Rookies and players with few games: their chances lean on position averages until they build a history.</li>
           <li>Chances assume the player plays a normal game. A Questionable player who is limited will score less often than shown.</li>
-          <li>It doesn't price two or more touchdowns, only anytime and first TD.</li>
+          <li>2+ touchdown chances come from the game simulator and aren't compared with sportsbook 2+ TD prices.</li>
         </ul>
       </div>
     </div>

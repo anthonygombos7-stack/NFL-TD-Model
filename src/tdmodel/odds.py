@@ -147,7 +147,10 @@ def summarise(rows):
     fd = rows.loc[rows["book"] == "fanduel", "price"]
     others = rows[rows["book"] != "fanduel"]
     best = rows.loc[rows["price"].astype(float).idxmax()]
+    # every book's price, best first
+    books = sorted(((str(b.get("bookName") or b["book"]), int(b["price"])) for _, b in rows.drop_duplicates("book").iterrows()), key=lambda x: -x[1])
     return {"fd": int(fd.iloc[0]) if len(fd) else None,
+            "books": books,
             "mkt": float(others["price"].map(implied).median()) if len(others) else None,
             "n": int(rows["book"].nunique()),
             "best": [int(best["price"]), str(best.get("bookName") or best["book"])],
@@ -200,6 +203,7 @@ def matchOdds(pred, odds):
             if len(hist) > 1:
                 sm["open"] = hist[0][1:]
                 sm["openAt"] = hist[0][0]
+                sm["hist"] = hist[-12:]
         f1 = findPlayer(g[(g["market"] == FIRST) & (g["book"] == "fanduel")], r)
         if f1 is not None:
             sm["fd1"] = int(f1["price"].iloc[0])

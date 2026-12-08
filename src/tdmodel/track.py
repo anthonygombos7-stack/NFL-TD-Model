@@ -173,5 +173,11 @@ def summary(track):
     weeks = {}
     for p in graded:
         weeks.setdefault(p["week"], []).append(p)
-    return {"stake": STAKE, "overall": block(graded), "weeks": {w: block(ps) for w, ps in sorted(weeks.items())},
+    def split(label, groups):
+        return [{"label": name, **block(ps)} for name in groups if (ps := [p for p in graded if label(p) == name])]
+    def edgeBand(p):
+        e = p["prob"] - implied(p["price"])
+        return "2-5 pts" if e < 0.05 else "5-10 pts" if e < 0.10 else "10+ pts"
+    return {"byPos": split(lambda p: p["pos"], ["RB", "WR", "TE", "QB"]), "byEdge": split(edgeBand, ["2-5 pts", "5-10 pts", "10+ pts"]),
+            "stake": STAKE, "overall": block(graded), "weeks": {w: block(ps) for w, ps in sorted(weeks.items())},
             "plays": sorted(plays, key=lambda p: (p["week"], p.get("result") is None, -p["prob"] + implied(p["price"])))}
