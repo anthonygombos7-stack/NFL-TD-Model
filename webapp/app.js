@@ -266,6 +266,8 @@ function renderSlip() {
     <button class="chip" id="clearSlip" style="margin-top:8px">Clear slip</button>`;
   state.slipBook = book;
 }
+// games the user has expanded, so a re-render doesn't close them
+const openGames = new Set();
 function renderGames() {
   const played = isPlayed();
   $("gamesTitle").textContent = `Week ${state.week} by game`;
@@ -281,10 +283,11 @@ function renderGames() {
         ${ps.map((r) => `<div class="mini" data-open="${esc(r.id)}"><span class="who"><b style="font-weight:500">${esc(name(r.id))}${injury(r)}</b>${sim && sim.players[r.id] ? `<small class="simline">1st TD ${pct(sim.players[r.id].first)}${r.mk && r.mk.fd1 != null ? ` · FanDuel ${fmtOdds(r.mk.fd1)}` : ""}</small>` : ""}</span>${bar(r.p, 62)}<span class="num">${played ? result(r) : fair(r.p)}</span></div>`).join("") || `<p class="note">No players priced.</p>`}</div>`;
     };
     const meta = (g.awayScore != null ? "Final" : `${kickoff(g)}${g.total != null ? " · total " + g.total : ""}`) + (wxText(g) ? " · " + wxText(g) : g.roof && ["dome", "closed"].includes(g.roof) ? " · indoors" : "");
-    return `<article class="panel game"><header><h3>${esc(g.away)} @ ${esc(g.home)}</h3><span class="meta">${esc(meta)}</span></header>
+    return `<details class="panel game" data-game="${esc(g.id)}"${openGames.has(g.id) ? " open" : ""}><summary><h3>${esc(g.away)} @ ${esc(g.home)}${g.awayScore != null ? ` <span class="final">${g.awayScore}–${g.homeScore}</span>` : ""}</h3><span class="meta">${esc(meta)}</span></summary>
       ${col(g.away, g.awayImplied, g.awayScore, 0)}${col(g.home, g.homeImplied, g.homeScore, 1)}
-      ${sim ? `<p class="note">Bars: touchdowns by each team's skill players in ${SIMS.toLocaleString()} simulated games. No offensive TD at all in ${pct(sim.noTD)}.</p>` : ""}</article>`;
+      ${sim ? `<p class="note">Bars: touchdowns by each team's skill players in ${SIMS.toLocaleString()} simulated games. No offensive TD at all in ${pct(sim.noTD)}.</p>` : ""}</details>`;
   }).join("") || `<p class="empty">No games this week.</p>`;
+  $("games").querySelectorAll("details").forEach((d) => d.addEventListener("toggle", () => openGames[d.open ? "add" : "delete"](d.dataset.game)));
   $("gamesBanner").innerHTML = banner();
 }
 function renderResults() {

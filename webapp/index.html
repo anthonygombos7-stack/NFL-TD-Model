@@ -71,9 +71,16 @@ select, input[type="text"] { font: 16px var(--body); color: var(--ink); backgrou
 .add { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 18px var(--body); cursor: pointer; }
 .add[aria-pressed="true"] { background: var(--turf); border-color: var(--turf); color: var(--surface); }
 .row .rank { display: flex; justify-content: flex-end; }
-.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; }
-.game { padding: 14px 16px; }
-.game header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 10px; align-items: start; }
+.game { padding: 0 16px; }
+.game[open] { padding-bottom: 14px; }
+.game summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 10px 0; cursor: pointer; list-style: none; }
+.game summary::-webkit-details-marker { display: none; }
+.game summary h3 { margin: 0; }
+.game summary .meta { grid-column: 1; }
+.game summary::after { content: "▾"; grid-column: 2; grid-row: 1 / span 2; color: var(--muted); font-size: 18px; }
+.game[open] summary::after { content: "▴"; }
+.game .final { color: var(--muted); font-weight: 500; }
 .game .meta { color: var(--muted); font-size: 14px; }
 .teamcol h4 { font: 700 16px var(--display); margin: 10px 0 4px; display: flex; justify-content: space-between; }
 .teamcol h4 span { color: var(--muted); font: 500 14px var(--body); }
@@ -266,7 +273,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
   </section>
   <section id="view-games" hidden>
     <h2 id="gamesTitle">By game</h2>
-    <p class="lede" id="gamesLede">Each team's likeliest scorers, with the Vegas implied points the model uses. Click a player for his report.</p>
+    <p class="lede" id="gamesLede">Tap a game to see each team's likeliest scorers and the Vegas implied points the model uses. Click a player for his report.</p>
     <div id="gamesBanner"></div>
     <div class="games" id="games"></div>
   </section>
