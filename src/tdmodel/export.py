@@ -228,10 +228,16 @@ def exportSite():
     names = pred.drop_duplicates("playerId", keep="last").set_index("playerId")
     display = pd.read_csv(RAW + "players.csv").drop_duplicates("gsis_id").set_index("gsis_id")["display_name"]
     adv = advanced(season)
+    # earlier seasons against each opponent: [games, games with a touchdown]
+    past = pd.read_csv(DATA + "features.csv", usecols=["season", "upcoming", "playerId", "opp", "tds"], low_memory=False)
+    past = past[(past["season"] < season) & (past["upcoming"] == False) & past["playerId"].isin(names.index)]
+    vs = {}
+    for (pid, opp), g in past.groupby(["playerId", "opp"]):
+        vs.setdefault(pid, {})[opp] = [int(len(g)), int((g["tds"] > 0).sum())]
     players = {}
     for pid, n in names.iterrows():
         log = feats[feats["playerId"] == pid]
-        players[pid] = {"name": text(n.get("fullName")) or text(display.get(pid)) or n["name"], "short": n["name"], "pos": n["pos"], "team": n["team"], "adv": adv.get(pid, {}),
+        players[pid] = {"name": text(n.get("fullName")) or text(display.get(pid)) or n["name"], "short": n["name"], "pos": n["pos"], "team": n["team"], "adv": adv.get(pid, {}), "vs": vs.get(pid, {}),
                         "log": [[int(g["week"]), g["opp"], g["snapPct"], int(g["carries"]), int(g["targets"]), int(g["redCarries"] + g["redTargets"]),
                                  int(g["goalCarries"] + g["goalTargets"]), int(g["endZone"]), g["xTD"], int(g["tds"])] for _, g in log.iterrows()]}
     weeks = []
