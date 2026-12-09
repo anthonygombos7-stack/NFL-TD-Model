@@ -402,7 +402,7 @@ def buildProps():
     data = dict(season=season, week=week, updated=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                 players=list(players.values()))
     with open(OUTPUT, "w") as fh:
-        json.dump(data, fh, separators=(",", ":"))
+        json.dump(data, fh, separators=(",", ":"), default=lambda o: o.item() if hasattr(o, "item") else str(o))
     print(f"Props: {len(players)} players for week {week}, {len(out)} markets")
 LIVE = "https://anthonygombos7-stack.github.io/NFL-TD-Model/props.json"
 def updateProps():
