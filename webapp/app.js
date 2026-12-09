@@ -87,6 +87,23 @@ function marketTags(r) {
   if (mv != null && Math.abs(mv) >= 0.03) out.push(`<span class="${mv > 0 ? "steam" : "drift"}" title="Market chance ${mv > 0 ? "up" : "down"} ${Math.abs(mv * 100).toFixed(0)} pts since first seen">${mv > 0 ? "▲ money in" : "▼ drifting"}</span>`);
   return out.join("");
 }
+// Shop: the best price across every book and the edge at that price (audit Dec 2026)
+const shopLine = (r) => { const b = r.mk?.best; if (!b) return ""; const e = r.p - implied(b[0]);
+  return ` · <span class="${e > 0 ? "pos-edge" : ""}" title="Best price across ${r.mk.n || 1} books">Shop ${fmtOdds(b[0])} at ${esc(b[1])} · ${e > 0 ? "+" : ""}${(e * 100).toFixed(1)} edge</span>`; };
+// stake from the bankroll box: quarter Kelly at your price, capped at 2% of bankroll
+const bankroll = () => +store.get("bankroll", 0) || 0;
+const stakeOf = (r) => { const o = priceOf(r), bk = bankroll(); if (o == null || !bk) return null; const b = decimal(o) - 1;
+  const f = (r.p * (b + 1) - 1) / b; return f > 0 ? Math.max(1, Math.round(bk * Math.min(f / 4, 0.02))) : null; };
+// one line of why: the two biggest positive drivers, in a few words
+function whyLine(r) {
+  const d = r.d || {}, pos = P[r.id]?.pos || "";
+  const words = { usage: () => `${share(r.red)} of red-zone touches`, vegas: () => r.imp != null ? `team total ${r.imp.toFixed(1)}` : null,
+    defense: () => r.oppTD != null ? `${esc(r.o)} allow ${num(r.oppTD, 1)} TD/g to ${pos}s` : null, offense: () => r.teamRz != null ? `${share(r.teamRz)} red-zone TD rate` : null,
+    teammates: () => `teammate out (+${share(r.vac || 0)} of ${pos} chances)`, recentTDs: () => "recent TD form",
+    weather: () => wxCond(r.wx), conditions: () => r.h ? "home game" : null, role: () => `${pos}s convert this usage well` };
+  const top = Object.entries(d).filter(([k, v]) => v > 0.03 && words[k]).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => words[k]()).filter(Boolean);
+  return top.length ? `<span class="whyl">Why: ${top.join(", ")}</span>` : "";
+}
 function edgeCell(r) {
   const o = priceOf(r);
   if (o == null) return `<span class="num neg-edge">–</span>`;
@@ -134,7 +151,7 @@ function renderBoard() {
     const p = P[r.id] || {}, inSlip = state.slip.includes(r.id);
     return `<div class="row" data-open="${esc(r.id)}">
       <span class="rank">${played ? `<span class="grade-chip">${gradeOf(r.p)[1]}</span>` : `<button class="add" aria-pressed="${inSlip}" aria-label="Add ${esc(p.name)} to slip" data-add="${esc(r.id)}">${inSlip ? "✓" : "+"}</button>`}</span>
-      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}${wxCond(r.wx) ? `<span class="wxb">${wxCond(r.wx)}</span>` : ""}${played ? "" : marketTags(r)}</b><small><span class="pos">${esc(p.pos)}</span>${state.two ? `<b>2+ TD ${pct(twoP(r), 1)} (${fair(twoP(r))})</b> · ` : ""}${hitText(r.id, state.week)}${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms${!played && r.mk && r.mk.mkt != null ? ` · market ${fair(r.mk.mkt)}` : ""}${!played && r.mk && r.mk.best && r.mk.best[1] !== "FanDuel" && (r.mk.fd == null || r.mk.best[0] > r.mk.fd) ? ` · best ${fmtOdds(r.mk.best[0])} ${esc(r.mk.best[1])}` : ""}</small></span>
+      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}${wxCond(r.wx) ? `<span class="wxb">${wxCond(r.wx)}</span>` : ""}${played ? "" : marketTags(r)}</b><small><span class="pos">${esc(p.pos)}</span>${state.two ? `<b>2+ TD ${pct(twoP(r), 1)} (${fair(twoP(r))})</b> · ` : ""}${hitText(r.id, state.week)}${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms${!played && r.mk && r.mk.mkt != null ? ` · market ${fair(r.mk.mkt)}` : ""}${!played ? shopLine(r) : ""}${!played && stakeOf(r) ? ` · <b title="Quarter Kelly at your price, capped at 2% of bankroll">Stake $${stakeOf(r)}</b>` : ""}${!played ? whyLine(r) : ""}</small></span>
       <span class="barcell">${bar(r.p)}</span>
       <span class="num fair">${fair(r.p)}</span>
       ${played ? `<span></span><span class="res">${result(r)}</span>` :
@@ -143,8 +160,10 @@ function renderBoard() {
   }).join("");
   $("board").innerHTML = head + (rows || `<div class="empty">${state.q ? "No players match that search this week. Try a last name or team, or switch the week." : state.top ? "No plays clear the bar right now: a 20%+ chance, at least 2 points of edge over FanDuel and no red flags. Check back after the next price refresh, or turn off Top plays to see everyone." : state.edgeOnly ? "Type a FanDuel price next to a player to see him here." : "No players match."}</div>`);
   const od = D.odds;
-  const topNote = state.top && !played ? `<p class="banner"><b>Top plays:</b> players with a 20%+ chance where the model beats ${esc(state.book)}'s price by 2+ points, ranked by Kelly score (edge ÷ (1 − ${esc(state.book)}'s implied chance)), so a likelier scorer ranks above a longshot with the same edge. Left out: anyone on the injury report, just back from an absence, or priced far lower by the other books than by the model (usually news the model hasn't caught).</p>` : "";
-  const oddsNote = !played && od && od.fetched ? `<p class="banner">${esc(state.book)} prices (green) pulled ${esc(new Date(od.fetched).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }))} for ${(byWeek[state.week] || []).filter((r) => bookPrice(r) != null).length} players. Type over any price to use your own; clear it to go back to ${esc(state.book)}'s.</p>` : "";
+  const topNote = state.top && !played ? `<p class="banner"><b>Top plays:</b> players with a 20%+ chance where the model beats ${esc(state.book)}'s price by 2+ points, ranked by Kelly score (edge ÷ (1 − ${esc(state.book)}'s implied chance)), so a likelier scorer ranks above a longshot with the same edge. Left out: anyone on the injury report, just back from an absence, or priced far lower by the other books than by the model (usually news the model hasn't caught).</p><p class="banner"><label>Bankroll $<input id="bankroll" inputmode="decimal" style="width:90px" value="${bankroll() || ""}" placeholder="1000"></label> <span class="sub">Stakes shown are quarter Kelly at your price, capped at 2% of bankroll.</span></p>` : "";
+  const priced = (byWeek[state.week] || []).filter((r) => bookPrice(r) != null).length;
+  const oddsNote = !played && od && od.fetched && !priced ? `<p class="banner">${esc(state.book)} prices for this week aren't posted yet; the next refresh pulls them. Type any price next to a player to see the edge now.</p>` :
+    !played && od && od.fetched ? `<p class="banner">${esc(state.book)} prices (green) pulled ${esc(new Date(od.fetched).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }))} for ${priced} players. Type over any price to use your own; clear it to go back to ${esc(state.book)}'s.</p>` : "";
   $("boardBanner").innerHTML = banner() + topNote + oddsNote;
 }
 // ---------- game simulator (5,000 games, settings fitted on 2016-25 in simulate.py) ----------
@@ -600,7 +619,7 @@ function renderTrack() {
   const rows = T.plays.slice().reverse();
   $("trackTable").innerHTML = `<tr><th>Play</th><th>Wk</th><th>Chance</th><th>Bet at</th><th>Close</th><th>Result</th><th>$100</th></tr>` + (rows.map((p) =>
     `<tr><td>${esc(p.name)} <span class="sub">${esc(p.pos)} ${esc(p.team)} vs ${esc(p.opp)}</span></td><td>${p.week}</td><td>${pct(p.prob)}</td><td>${fmtOdds(p.price)}</td><td>${p.close != null ? fmtOdds(p.close) : "–"}</td>
-     <td class="${p.result === "won" ? "won" : p.result === "lost" ? "lostc" : "pending"}">${p.result ? p.result[0].toUpperCase() + p.result.slice(1) : "Pending"}</td><td class="${(p.profit || 0) > 0 ? "won" : (p.profit || 0) < 0 ? "lostc" : ""}">${p.profit != null ? money(p.profit) : "–"}</td></tr>`).join("") || `<tr><td colspan="7" class="note">No plays logged yet.</td></tr>`);
+     <td class="${p.result === "won" ? "won" : p.result === "lost" ? "lostc" : "pending"}"${p.result ? "" : ` title="Graded once player stats are posted, usually within a day of the game"`}>${p.result ? p.result[0].toUpperCase() + p.result.slice(1) : "Pending"}</td><td class="${(p.profit || 0) > 0 ? "won" : (p.profit || 0) < 0 ? "lostc" : ""}">${p.profit != null ? money(p.profit) : "–"}</td></tr>`).join("") || `<tr><td colspan="7" class="note">No plays logged yet.</td></tr>`) + `<tr><td colspan="7" class="note">Pending plays grade once player stats are posted, usually within a day of the game.</td></tr>`;
 }
 // ---------- My bets (saved in this browser) ----------
 const loadBets = () => store.get("bets", []);
@@ -785,7 +804,7 @@ function setupAlerts() {
   const draw = () => {
     const on = canNotify && Notification.permission === "granted" && store.get("notify", false);
     $("alerts").innerHTML = (news.length ? `<div class="banner"><b>Since your last visit</b><br>${news.slice(0, 8).map(esc).join("<br>")}${news.length > 8 ? `<br>and ${news.length - 8} more` : ""}</div>` : "") +
-      (canNotify ? `<p class="note" style="margin:0 0 10px"><button class="chip" id="notifyBtn" aria-pressed="${on}">${on ? "Alerts on" : "Turn on alerts"}</button> Top plays, price moves and injuries, while the app is open.</p>` : "");
+      (canNotify ? `<p class="note" style="margin:0 0 10px"><button class="chip" id="notifyBtn" aria-pressed="${on}">${on ? "Alerts on" : "Turn on alerts"}</button> <span>Get notified of new Top plays, price moves and injuries. Works while this tab is open.</span></p>` : "");
   };
   draw();
   $("alerts").addEventListener("click", async (e) => {
@@ -865,6 +884,7 @@ function boot() {
   $("bookFilter").addEventListener("change", (e) => { state.book = e.target.value; store.set("book", state.book); state.mktOnly = false; $("mktOnly").setAttribute("aria-pressed", "false"); loadWeek(); renderWeekOptions(); renderAll(); });
   $("gameFilter").addEventListener("change", (e) => { state.game = e.target.value; renderBoard(); });
   $("search").addEventListener("input", (e) => { state.q = e.target.value; renderBoard(); });
+  $("boardBanner").addEventListener("change", (e) => { if (e.target.id === "bankroll") { store.set("bankroll", Math.max(0, parseFloat(e.target.value) || 0)); renderBoard(); } });
   $("board").addEventListener("change", (e) => {
     const id = e.target.dataset.odds; if (!id) return;
     const o = parseOdds(e.target.value);
