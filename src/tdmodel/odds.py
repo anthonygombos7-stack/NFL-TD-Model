@@ -12,9 +12,9 @@ from zoneinfo import ZoneInfo
 # Refreshes run on a fixed schedule (Eastern time) so the free 500-credit plan goes where it matters:
 #   Tuesday 7 AM    opening prices, every game in the next 8 days            anytime            ~1 credit a game
 #   Friday 10 AM    every game still to come                                 anytime            ~1 credit a game
-#   Sunday 11 AM    Sunday and Sunday night games (the near-kickoff price)   anytime + first TD ~2 credits a game
-#   Thu, Sat, Mon 5 PM  that night's games                                   anytime + first TD ~2 credits a game
-# About 60-75 credits a week. A missed hourly run catches up within 6 hours. Self-heal: if no stored price belongs to a
+#   Sunday 11 AM    Sunday and Sunday night games (the near-kickoff price)   anytime + first TD + 2+ TD ~3 credits a game
+#   Thu, Sat, Mon 5 PM  that night's games                                   anytime + first TD + 2+ TD ~3 credits a game
+# About 75-90 credits a week. A missed hourly run catches up within 6 hours. Self-heal: if no stored price belongs to a
 # game still to come, a fetch is forced (at most once every 3 hours), so the board is never left unpriced for long. Setting ODDS_REFRESH_HOURS (for example 1
 # on a paid plan) switches back to refreshing every N hours. Between refreshes the previous prices are reused from the
 # live site's odds.json, so the hourly site updates cost nothing.
@@ -23,6 +23,8 @@ LIVE_ODDS = "https://anthonygombos7-stack.github.io/NFL-TD-Model/odds.json"
 OUTPUT = "webapp/odds.json"
 ANYTIME = "player_anytime_td"
 FIRST = "player_1st_td"
+# 2+ touchdowns: the Over 1.5 line of the TD scorer over/under market (added Dec 2026 with the near-kickoff first-TD pulls, ~1 credit a game)
+TWO = "player_tds_over"
 EASTERN = ZoneInfo("America/New_York")
 # (weekday Mon=0, hour ET, name, window in days ahead, include first TD)
 SLOTS = [(1, 7, "open", 8, False), (4, 10, "midweek", 5, False), (6, 11, "sunday", 1.1, True),
@@ -75,7 +77,7 @@ def fetchBooks(key, days, withFirst):
     events = requests.get(f"{API}/events", params={"apiKey": key}, timeout=60)
     events.raise_for_status()
     prices, remaining, games = [], None, []
-    markets = f"{ANYTIME},{FIRST}" if withFirst else ANYTIME
+    markets = f"{ANYTIME},{FIRST},{TWO}" if withFirst else ANYTIME
     for ev in events.json():
         start = datetime.datetime.fromisoformat(ev["commence_time"].replace("Z", "+00:00"))
         # only games still to start within the window, so credits aren't spent on finished or far-off games
@@ -93,12 +95,15 @@ def fetchBooks(key, days, withFirst):
         games.append(f"{away}@{home}")
         for book in r.json().get("bookmakers", []):
             for market in book.get("markets", []):
-                if market.get("key") not in (ANYTIME, FIRST):
+                if market.get("key") not in (ANYTIME, FIRST, TWO):
                     continue
                 for o in market.get("outcomes", []):
                     # touchdown scorer outcomes carry the player in "description" (name is "Yes"); some feeds put him in "name"
                     player = o.get("description") or o.get("name")
-                    if not player or str(o.get("name", "")).lower() == "no":
+                    if not player or str(o.get("name", "")).lower() in ("no", "under"):
+                        continue
+                    # 2+ TDs is the Over 1.5 line only
+                    if market["key"] == TWO and float(o.get("point") or 0) != 1.5:
                         continue
                     prices.append({"player": player, "price": o.get("price"), "book": book.get("key"), "bookName": book.get("title"),
                                    "market": market["key"], "home": home, "away": away, "start": ev["commence_time"],
@@ -141,7 +146,7 @@ def updateOdds():
         return old
     fetched = now.isoformat(timespec="seconds")
     # replace prices only for the games just fetched (and drop games that have started); keep the rest
-    refreshed = {(g, m) for g in games for m in ([ANYTIME, FIRST] if withFirst else [ANYTIME])}
+    refreshed = {(g, m) for g in games for m in ([ANYTIME, FIRST, TWO] if withFirst else [ANYTIME])}
     keep = [p for p in old.get("prices", []) if (f"{p['away']}@{p['home']}", p.get("market", ANYTIME)) not in refreshed
             and (not p.get("start") or datetime.datetime.fromisoformat(p["start"].replace("Z", "+00:00")) > now)]
     data = {"version": 3, "fetched": fetched, "remaining": remaining, "prices": keep + prices,
@@ -226,6 +231,14 @@ def matchOdds(pred, odds):
         f1 = findPlayer(g[(g["market"] == FIRST) & (g["book"] == "fanduel")], r)
         if f1 is not None:
             sm["fd1"] = int(f1["price"].iloc[0])
+        # 2+ TDs: FanDuel's price and the best across books
+        t2 = findPlayer(g[g["market"] == TWO], r)
+        if t2 is not None:
+            fd2 = t2.loc[t2["book"] == "fanduel", "price"]
+            if len(fd2):
+                sm["fd2"] = int(fd2.iloc[0])
+            b2 = t2.loc[t2["price"].astype(float).idxmax()]
+            sm["best2"] = [int(b2["price"]), str(b2.get("bookName") or b2["book"])]
         if sm:
             out[(r["game_id"], r["playerId"])] = sm
     return out

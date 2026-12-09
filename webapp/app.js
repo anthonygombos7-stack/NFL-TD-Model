@@ -140,10 +140,19 @@ function renderBoard() {
   let list = (byWeek[state.week] || []).filter((r) => (state.pos === "ALL" || P[r.id]?.pos === state.pos) && (!state.game || r.g === state.game) && terms.every((t) => hay(r).includes(t)));
   // ranked by Kelly score: edge / (1 - FanDuel's implied chance), so the same edge counts for more on a likelier scorer
   const kelly = (r) => { const q = implied(priceOf(r)); return (r.p - q) / (1 - q); };
-  if (state.top && !played) list = list.filter((r) => !topFlag(r)).sort((a, b) => kelly(b) - kelly(a));
+  // Top plays rank by edge at the best price on offer, capped at 5 pts: 5-10 pt edges went 0-7, so the biggest
+  // disagreements (often news the model hasn't seen) shouldn't lead the list
+  const bestOdds = (r) => state.odds[r.id] != null ? priceOf(r) : Math.max(priceOf(r), r.mk?.best?.[0] ?? -1e9);
+  const rankScore = (r) => { const q = implied(bestOdds(r)); return Math.min(r.p - q, 0.05) / (1 - q); };
+  if (state.top && !played) list = list.filter((r) => !topFlag(r)).sort((a, b) => rankScore(b) - rankScore(a));
   if (state.mktOnly && !played) list = list.filter((r) => (fdVsMkt(r) ?? -1) >= 0.02).sort((a, b) => fdVsMkt(b) - fdVsMkt(a));
   if (state.edgeOnly && !played) list = list.filter((r) => priceOf(r) != null).sort((a, b) => (b.p - implied(priceOf(b))) - (a.p - implied(priceOf(a))));
   const twoP = (r) => simGame(r.g)?.players?.[r.id]?.two ?? 0;
+  const edgeTxt = (p, o) => { const e = p - implied(o); return `<span class="${e > 0 ? "pos-edge" : ""}">${e > 0 ? "+" : ""}${(e * 100).toFixed(1)}</span>`; };
+  const specials = (r) => { const sp = simGame(r.g)?.players?.[r.id]; if (!sp) return "";
+    const two = `<b>2+ TD ${pct(sp.two, 1)} (${fair(sp.two)})</b>${r.mk?.fd2 != null ? ` FD ${fmtOdds(r.mk.fd2)} ${edgeTxt(sp.two, r.mk.fd2)}` : ""}${r.mk?.best2 && r.mk.best2[0] !== r.mk.fd2 ? ` · best ${fmtOdds(r.mk.best2[0])} ${esc(r.mk.best2[1])} ${edgeTxt(sp.two, r.mk.best2[0])}` : ""}`;
+    const fst = `<b>1st TD ${pct(sp.first, 1)} (${fair(sp.first)})</b>${r.mk?.fd1 != null ? ` FD ${fmtOdds(r.mk.fd1)} ${edgeTxt(sp.first, r.mk.fd1)}` : ""}`;
+    return `${two} · ${fst} · `; };
   if (state.two) list = list.slice().sort((a, b) => twoP(b) - twoP(a));
   list = list.slice(0, state.two ? 40 : 150);
   const head = `<div class="row head"><span></span><span>Player</span><span class="barcell">Chance to score</span><span class="num fair">Fair</span>${played ? `<span></span><span class="num">Result</span>` : `<span class="num">${esc(state.book)}</span><span class="num">Edge</span>`}</div>`;
@@ -151,7 +160,7 @@ function renderBoard() {
     const p = P[r.id] || {}, inSlip = state.slip.includes(r.id);
     return `<div class="row" data-open="${esc(r.id)}">
       <span class="rank">${played ? `<span class="grade-chip">${gradeOf(r.p)[1]}</span>` : `<button class="add" aria-pressed="${inSlip}" aria-label="Add ${esc(p.name)} to slip" data-add="${esc(r.id)}">${inSlip ? "✓" : "+"}</button>`}</span>
-      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}${wxCond(r.wx) ? `<span class="wxb">${wxCond(r.wx)}</span>` : ""}${played ? "" : marketTags(r)}</b><small><span class="pos">${esc(p.pos)}</span>${state.two ? `<b>2+ TD ${pct(twoP(r), 1)} (${fair(twoP(r))})</b> · ` : ""}${hitText(r.id, state.week)}${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms${!played && r.mk && r.mk.mkt != null ? ` · market ${fair(r.mk.mkt)}` : ""}${!played ? shopLine(r) : ""}${!played && stakeOf(r) ? ` · <b title="Quarter Kelly at your price, capped at 2% of bankroll">Stake $${stakeOf(r)}</b>` : ""}${!played ? whyLine(r) : ""}</small></span>
+      <span class="who"><b>${esc(p.name)}${injury(r)}${r.ret ? '<span class="inj" title="Returning from absence">RET</span>' : ""}${r.vac > 0.04 ? '<span class="boost" title="A teammate at his position is out">▲ teammate out</span>' : ""}${wxCond(r.wx) ? `<span class="wxb">${wxCond(r.wx)}</span>` : ""}${played ? "" : marketTags(r)}</b><small><span class="pos">${esc(p.pos)}</span>${state.two ? specials(r) : ""}${hitText(r.id, state.week)}${esc(r.t)} ${r.h ? "vs" : "@"} ${esc(r.o)} · ${r.stds | 0} TD in ${r.sg | 0} gms${!played && r.mk && r.mk.mkt != null ? ` · market ${fair(r.mk.mkt)}` : ""}${!played ? shopLine(r) : ""}${!played && stakeOf(r) ? ` · <b title="Quarter Kelly at your price, capped at 2% of bankroll">Stake $${stakeOf(r)}</b>` : ""}${!played ? whyLine(r) : ""}</small></span>
       <span class="barcell">${bar(r.p)}</span>
       <span class="num fair">${fair(r.p)}</span>
       ${played ? `<span></span><span class="res">${result(r)}</span>` :
@@ -160,7 +169,7 @@ function renderBoard() {
   }).join("");
   $("board").innerHTML = head + (rows || `<div class="empty">${state.q ? "No players match that search this week. Try a last name or team, or switch the week." : state.top ? "No plays clear the bar right now: a 20%+ chance, at least 2 points of edge over FanDuel and no red flags. Check back after the next price refresh, or turn off Top plays to see everyone." : state.edgeOnly ? "Type a FanDuel price next to a player to see him here." : "No players match."}</div>`);
   const od = D.odds;
-  const topNote = state.top && !played ? `<p class="banner"><b>Top plays:</b> players with a 20%+ chance where the model beats ${esc(state.book)}'s price by 2+ points, ranked by Kelly score (edge ÷ (1 − ${esc(state.book)}'s implied chance)), so a likelier scorer ranks above a longshot with the same edge. Left out: anyone on the injury report, just back from an absence, or priced far lower by the other books than by the model (usually news the model hasn't caught).</p><p class="banner"><label>Bankroll $<input id="bankroll" inputmode="decimal" style="width:90px" value="${bankroll() || ""}" placeholder="1000"></label> <span class="sub">Stakes shown are quarter Kelly at your price, capped at 2% of bankroll.</span></p>` : "";
+  const topNote = state.top && !played ? `<p class="banner"><b>Top plays:</b> players with a 20%+ chance where the model beats ${esc(state.book)}'s price by 2+ points, ranked by edge at the best price across books (capped at 5 pts, since the biggest gaps are usually news the model hasn't seen), weighted so a likelier scorer ranks above a longshot with the same edge. Left out: anyone on the injury report, just back from an absence, or priced far lower by the other books than by the model (usually news the model hasn't caught).</p><p class="banner"><label>Bankroll $<input id="bankroll" inputmode="decimal" style="width:90px" value="${bankroll() || ""}" placeholder="1000"></label> <span class="sub">Stakes shown are quarter Kelly at your price, capped at 2% of bankroll.</span></p>` : "";
   const priced = (byWeek[state.week] || []).filter((r) => bookPrice(r) != null).length;
   const oddsNote = !played && od && od.fetched && !priced ? `<p class="banner">${esc(state.book)} prices for this week aren't posted yet; the next refresh pulls them. Type any price next to a player to see the edge now.</p>` :
     !played && od && od.fetched ? `<p class="banner">${esc(state.book)} prices (green) pulled ${esc(new Date(od.fetched).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }))} for ${priced} players. Type over any price to use your own; clear it to go back to ${esc(state.book)}'s.</p>` : "";
@@ -336,6 +345,18 @@ function renderResults() {
   $("weeksTable").innerHTML = `<tr><th>Week</th><th>Top 10 hit</th><th>Expected</th><th>Scorers</th><th>Expected</th><th title="Lower is better; backtest average is about 0.477">Log loss</th></tr>` + D.weeks.filter((x) => x.status === "played" || x.partial).reverse().map((x) =>
     `<tr><td>Week ${x.week}${x.partial ? " <span class='sub'>so far</span>" : ""}</td><td>${x.topHits}${x.partial ? ` of ${x.topGraded}` : ""}</td><td>${(x.topPredicted * (x.partial ? x.topGraded : 10)).toFixed(1)}</td><td>${x.scorers}</td><td>${x.predicted.toFixed(0)}</td><td>${x.logLoss != null ? x.logLoss.toFixed(3) : "–"}</td></tr>`).join("");
 }
+function exportCSV() {
+  const rows = (byWeek[state.week] || []).filter((r) => (state.pos === "ALL" || P[r.id]?.pos === state.pos) && (!state.game || r.g === state.game));
+  const q = (v) => v == null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const head = ["week", "player", "pos", "team", "opp", "home", "chance", "fair_odds", "expected_tds", "book", "book_price", "edge_pts", "best_price", "best_book", "best_edge_pts", "market_chance", "fd_first_td", "fd_2plus_td", "injury", "team_implied_pts"];
+  const lines = rows.map((r) => { const o = priceOf(r), b = r.mk?.best;
+    return [state.week, P[r.id]?.name, P[r.id]?.pos, r.t, r.o, r.h, r.p.toFixed(4), fair(r.p), r.x?.toFixed(3), state.book, o != null ? fmtOdds(o) : null,
+      o != null ? ((r.p - implied(o)) * 100).toFixed(1) : null, b ? fmtOdds(b[0]) : null, b ? b[1] : null, b ? ((r.p - implied(b[0])) * 100).toFixed(1) : null,
+      r.mk?.mkt != null ? r.mk.mkt.toFixed(4) : null, r.mk?.fd1 != null ? fmtOdds(r.mk.fd1) : null, r.mk?.fd2 != null ? fmtOdds(r.mk.fd2) : null, r.inj, r.imp].map(q).join(","); });
+  const blob = new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `td-powerscore-${D.season}-week-${state.week}.csv` });
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 function renderReport() {
   const R = D.report;
   const m = R.model, base = R.baselines;
@@ -353,6 +374,18 @@ function renderReport() {
       `<tr><td>${kinds[v.kind]}${v.kind === R.chosen.kind && v.halflife === R.chosen.halflife ? " <span class=\"hit\">used</span>" : ""}</td><td>${v.halflife}</td><td>${v.logLoss.toFixed(4)}</td></tr>`).join("") +
     Object.entries(base).map(([k, v]) => `<tr><td>${esc(k)}</td><td>–</td><td>${v.toFixed(4)}</td></tr>`).join("");
   renderTransparency(R);
+  renderProof();
+}
+function renderProof() {
+  const P2 = D.proof || {}, S = P2.seasons || [], M = P2.market || [];
+  const lo = Math.min(...S.map((x) => x.model), ...S.map((x) => x.base)) - 0.01, hi = Math.max(...S.map((x) => x.base)) + 0.005;
+  const w = (v) => Math.max(2, (v - lo) / (hi - lo) * 100);
+  $("proofSeasons").innerHTML = S.length ? `<div class="legend"><span><i></i>Model</span><span><s></s>Position-average baseline</span></div>` + S.map((x) =>
+    `<div class="cal"><span>${x.season}</span><div class="track"><i style="width:${w(x.model)}%"></i><s style="left:${w(x.base)}%"></s></div><span class="num">${x.model.toFixed(3)} vs ${x.base.toFixed(3)}</span></div>`).join("") +
+    `<table style="margin-top:10px"><tr><th>Season</th><th>Player games</th><th>Predicted scorers</th><th>Actual</th><th>Top 10 a week: said</th><th>Scored</th></tr>${S.map((x) =>
+      `<tr><td>${x.season}</td><td>${x.rows.toLocaleString()}</td><td>${pct(x.predicted, 1)}</td><td>${pct(x.actual, 1)}</td><td>${pct(x.topPred)}</td><td>${pct(x.topHit)}</td></tr>`).join("")}</table>` : `<p class="note">Not available.</p>`;
+  $("proofMarket").innerHTML = M.length ? `<table><tr><th>Model chance</th><th>Prices</th><th>Model said</th><th>Books said</th><th>Scored</th></tr>${M.map((x) =>
+    `<tr><td>${esc(x.range)}</td><td>${x.n}</td><td>${pct(x.model, 1)}</td><td>${pct(x.book, 1)}</td><td>${pct(x.actual, 1)}</td></tr>`).join("")}</table><p class="note">${M.reduce((a, x) => a + x.n, 0)} graded prices so far. Under a few hundred, any gap here is mostly noise.</p>` : `<p class="note">Fills in once archived prices are graded.</p>`;
 }
 function renderTransparency(R) {
   const T = D.transparency || {}, F = T.fresh || {};
@@ -377,7 +410,7 @@ function renderTransparency(R) {
   }
   if (M) rows.push(`<tr><td>Log loss: model vs no-vig market</td><td>${M.model.toFixed(3)} vs ${M.market.toFixed(3)} <span class="sub">${M.rows} prices, ${M.weeks} wk${M.weeks > 1 ? "s" : ""}</span></td></tr>`,
     `<tr><td>Model + market averaged</td><td>${M.blend.toFixed(3)}</td></tr>`);
-  $("vsMarket").innerHTML = rows.length ? `<table>${rows.join("")}</table><p class="note">Beating the closing price is the best early sign of a real edge; wins and ROI swing a lot over small samples. Under about 100 graded plays, treat these as early.</p>`
+  $("vsMarket").innerHTML = rows.length ? `<table>${rows.join("")}</table><p class="note">What this measures: the closing line is the sharpest public price there is. A model that lands level with it is pricing touchdowns as well as the books do, and averaging the two beats either one. That's the point of this site: a calibrated fair price for every player, and where to find a better one. Wins and ROI swing a lot over small samples; under about 100 graded plays, treat them as early.</p>`
     : `<p class="note">Fills in as Top plays are graded. Model-vs-market accuracy starts once the first archived week (week 13) is final.</p>`;
   $("changes").innerHTML = `<tr><th>Date</th><th>Idea</th><th>Result (log loss)</th><th>Decision</th></tr>` + (T.changes || []).map((c) =>
     `<tr><td>${esc(c.date)}</td><td>${esc(c.idea)}</td><td>${esc(c.result)}</td><td class="${/^shipped/i.test(c.decision) ? "hit" : ""}">${esc(c.decision)}</td></tr>`).join("");
@@ -566,6 +599,8 @@ function simPanel(r) {
   return `<div class="panel why"><h3 style="margin:0">${SIMS.toLocaleString()} simulated games</h3>
     <div class="kv"><span>Scores (anytime)</span><b>${pct(me.any, 1)} (${fair(me.any)})</b></div>
     <div class="kv"><span>2+ touchdowns</span><b>${pct(me.two, 1)} (${fair(me.two)})</b></div>
+    ${r.mk && r.mk.fd2 != null ? `<div class="kv"><span>FanDuel 2+ TDs</span><b>${fmtOdds(r.mk.fd2)} (${pct(implied(r.mk.fd2), 1)}) · edge <span class="${me.two - implied(r.mk.fd2) > 0 ? "hit" : "miss"}">${me.two - implied(r.mk.fd2) > 0 ? "+" : ""}${((me.two - implied(r.mk.fd2)) * 100).toFixed(1)}</span></b></div>` : ""}
+    ${r.mk && r.mk.best2 && r.mk.best2[0] !== r.mk.fd2 ? `<div class="kv"><span>Best 2+ TD price</span><b>${fmtOdds(r.mk.best2[0])} at ${esc(r.mk.best2[1])}</b></div>` : ""}
     <div class="kv"><span>First touchdown of the game</span><b>${pct(me.first, 1)} (${fair(me.first)})</b></div>
     ${r.mk && r.mk.fd1 != null ? `<div class="kv"><span>FanDuel first TD</span><b>${fmtOdds(r.mk.fd1)} (${pct(implied(r.mk.fd1), 1)}) · edge <span class="${me.first - implied(r.mk.fd1) > 0 ? "hit" : "miss"}">${me.first - implied(r.mk.fd1) > 0 ? "+" : ""}${((me.first - implied(r.mk.fd1)) * 100).toFixed(1)}</span></b></div>` : ""}
     <div class="kv"><span>${esc(team(r.t))} skill players score 3+ TDs</span><b>${pct(atLeast(3))}</b></div>
@@ -862,8 +897,8 @@ function show(view) {
   if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
 }
 function boot() {
-  $("sub").textContent = `${D.season} season`;
-  $("foot").innerHTML = `Data from <a href="https://github.com/nflverse" style="color:inherit">nflverse</a>: play-by-play, schedules, Vegas lines, rosters, injury reports, snap counts, Next Gen Stats and Pro Football Reference advanced stats. Updated ${esc(D.updated)}. Not betting advice.<br>© 2026 Anthony Gombos. All rights reserved. The model, code and data on this site may not be copied, redistributed or resold without permission.`;
+  $("sub").textContent = `Fair touchdown odds and the best price across six sportsbooks · ${D.season} season`;
+  $("foot").innerHTML = `Data from <a href="https://github.com/nflverse" style="color:inherit">nflverse</a>: play-by-play, schedules, Vegas lines, rosters, injury reports, snap counts, Next Gen Stats and Pro Football Reference advanced stats. Updated ${esc(D.updated)}.<br><b>21+ only.</b> For information and entertainment; not betting advice, and no result is guaranteed. Bet only what you can afford to lose. Gambling problem? Call <a href="tel:18004262537" style="color:inherit"><b>1-800-GAMBLER</b></a>. <a href="legal.html#terms" style="color:inherit">Terms</a> · <a href="legal.html#privacy" style="color:inherit">Privacy</a> · <a href="legal.html#refunds" style="color:inherit">Refunds</a> · <a href="legal.html#responsible" style="color:inherit">Responsible gambling</a><br>© 2026 Anthony Gombos. All rights reserved. The model, code and data on this site may not be copied, redistributed or resold without permission.`;
   loadWeek(); renderWeekOptions(); renderAll(); renderReport(); setupAlerts();
   $("weekFilter").addEventListener("change", (e) => { state.week = +e.target.value; loadWeek(); renderWeekOptions(); renderAll(); });
   $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
@@ -884,6 +919,7 @@ function boot() {
   $("bookFilter").addEventListener("change", (e) => { state.book = e.target.value; store.set("book", state.book); state.mktOnly = false; $("mktOnly").setAttribute("aria-pressed", "false"); loadWeek(); renderWeekOptions(); renderAll(); });
   $("gameFilter").addEventListener("change", (e) => { state.game = e.target.value; renderBoard(); });
   $("search").addEventListener("input", (e) => { state.q = e.target.value; renderBoard(); });
+  $("csvBtn").addEventListener("click", (e) => { e.stopPropagation(); exportCSV(); });
   $("boardBanner").addEventListener("change", (e) => { if (e.target.id === "bankroll") { store.set("bankroll", Math.max(0, parseFloat(e.target.value) || 0)); renderBoard(); } });
   $("board").addEventListener("change", (e) => {
     const id = e.target.dataset.odds; if (!id) return;

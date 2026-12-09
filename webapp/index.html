@@ -245,7 +245,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
 <body>
 <header class="board pad">
   <div class="wrap">
-    <div class="top"><h1>NFL <span>TD</span> PowerScore</h1><span class="sub" id="sub">Anytime touchdown chances</span>
+    <div class="top"><h1>NFL <span>TD</span> PowerScore</h1><span class="sub" id="sub">Fair touchdown odds and the best price across six sportsbooks</span>
       <label class="weekpick" for="weekFilter">Week <select id="weekFilter"></select></label></div>
     <nav role="tablist" id="tabs">
       <button role="tab" data-view="board" aria-selected="true">This week</button>
@@ -278,7 +278,8 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
           <select id="bookFilter" aria-label="Your sportsbook" title="Your sportsbook"></select>
           <select id="gameFilter" aria-label="Game"><option value="">All games</option></select>
           <button class="chip" id="topPlays" aria-pressed="false">Top plays</button>
-          <button class="chip" id="twoTD" aria-pressed="false">2+ TD</button>
+          <button class="chip" id="twoTD" aria-pressed="false">2+ / 1st TD</button>
+          <button class="chip" id="csvBtn" title="Download this week's board as a spreadsheet (CSV)">Export CSV</button>
           <button class="chip" id="edgeOnly" aria-pressed="false">Has FanDuel price</button>
           <button class="chip" id="mktOnly" aria-pressed="false" hidden>FanDuel beats market</button>
         </div>
@@ -310,6 +311,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
     <div class="panel scroll"><table id="splitTable"></table></div>
     <h3 class="sect">Top plays log</h3>
     <p class="lede">Every player who qualified as a Top play, logged automatically at FanDuel's price when he first qualified and graded after the game, at $100 a bet. "Beat the close" means FanDuel's price shortened toward the model by kickoff, the best early sign the edges are real.</p>
+    <p class="note">Proof these were logged before kickoff: the log is committed to the public repo every hour with a timestamp, and that history can't be edited after the fact. <a href="https://github.com/anthonygombos7-stack/NFL-TD-Model/commits/main/data/track.json" target="_blank" rel="noopener" style="color:var(--turf)">See every Top plays commit</a> · <a href="https://github.com/anthonygombos7-stack/NFL-TD-Model/commits/main/data/price_archive.json" target="_blank" rel="noopener" style="color:var(--turf)">every closing price</a>.</p>
     <div class="panel scroll"><table id="trackTable"></table></div>
     <h3 class="sect">Top 10 by week</h3>
     <p class="note">The model's ten most likely scorers each week (the same ten as the Results above), $100 on each at FanDuel's last price before kickoff. Scored and missed count all ten; profit counts only picks FanDuel had a price on.</p>
@@ -395,10 +397,16 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
           <li>Game script it can't foresee: blowouts, early injuries, ejections.</li>
           <li>Rookies and players with few games: their chances lean on position averages until they build a history.</li>
           <li>Chances assume the player plays a normal game. A Questionable player who is limited will score less often than shown.</li>
-          <li>2+ touchdown chances come from the game simulator and aren't compared with sportsbook 2+ TD prices.</li>
+          <li>2+ touchdown and first-touchdown chances come from the game simulator; book prices for them are pulled only on game days, so earlier in the week they may be missing.</li>
         </ul>
       </div>
     </div>
+    <h3>The track record behind the model</h3>
+    <p class="note">Every season since 2017, predicted only from earlier seasons, against the simplest honest baseline (each position's average scoring rate from earlier seasons). Lower log loss is better.</p>
+    <div class="panel scroll"><div id="proofSeasons"></div></div>
+    <h3>Model vs the books' closing price</h3>
+    <p class="note">Every archived closing price, grouped by the model's chance: what the model said, what the books' median implied (margin included) and how often the player actually scored. Grows every week.</p>
+    <div class="panel scroll"><div id="proofMarket"></div></div>
     <h3>Change log</h3>
     <p class="note">Every idea tested on the model, newest first. Ideas only ship if they improve the backtest; since Dec 10, an Opus reviewer re-checks each one first.</p>
     <div class="panel scroll"><table id="changes"></table></div>
