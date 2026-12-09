@@ -241,6 +241,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
 .trend b { text-align: right; white-space: nowrap; }
 .bestbook { background: var(--turf-soft); font-weight: 700; }
 /* player props tab */
+#view-props .pgrade .g.rank { background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); font-size: 30px; }
 #view-props .note { background: var(--surface-2); border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; color: var(--ink-2); font-size: 14px; margin-bottom: 14px; }
 #view-props .safe { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; margin: 6px 0 22px; }
 #view-props .safe .panel { padding: 12px 14px; }
@@ -368,6 +369,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
 <input type="text" id="ppQ" placeholder="Search player or team" aria-label="Search">
 </div>
 <div class="panel rows" id="ppList"></div>
+<button class="chip" id="ppMore" hidden style="margin-top:10px">Show all</button>
 <p class="key">Shaded box height = the model's chance. Green border = 10/10 in his last 10. Tap a player for his report.</p>
 
   </section>

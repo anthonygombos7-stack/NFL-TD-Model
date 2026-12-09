@@ -240,7 +240,7 @@ def simulate(predictWeek=None, calibrate=False):
                     et, ed, es = T["p_tgt"] * a * ft, T["p_des"] * b * fd, (34 * c if P_ == "QB" else 0)
                     z = rng.gamma(PA["zd"], 1 / PA["zd"], N)
                     base = dict(season=season, week=week, pid=x.pid, gid=gid, pos=P_, team=team, opp=dt, qc=qc, up=bool(isUp),
-                                wind=float(T["wnd"]))
+                                wind=float(T["wnd"]), et=float(et), ed=float(ed + es), tt=float(T["p_tgt"]), tr=float(T["p_des"]))
                     if et >= 2.5 and P_ != "QB":
                         n = np.minimum(rng.poisson(et * rng.gamma(PA["nbd"], 1 / PA["nbd"], N) * z), 44)
                         adot = rate(h, "air", "tgt", {"RB": .5, "WR": 10, "TE": 7}[P_], PA["k_adot"])
@@ -383,7 +383,16 @@ def buildProps():
         sv = [d[col[o["mkt"]]] - (d["kn"] if o["mkt"] == "rush_yards" else 0) for d in ss]
         p["m"][o["mkt"]] = dict(proj=round(proj, 1), lad=lad, avg=round(float(np.mean(sv)), 1) if sv else None,
                                 l3=round(float(np.mean(sv[-3:])), 1) if len(sv) >= 3 else None)
-        p["log"] = [[d["wk"], d["opp"], int(d["tgt"]), int(d["rec"]), int(d["recy"]), int(d["car"]), int(d["ry"] - d["kn"]), int(tds.get((d["gid"], o["pid"]), 0) or 0)] for d in ss]
+        sn_ = lambda d: round(float(d["snp"]), 2) if d["snp"] == d["snp"] else None
+        # this season's log: week, opp, targets, catches, rec yds, carries, rush yds, TDs, snap share, target share,
+        # share of designed runs, air yards
+        p["log"] = [[d["wk"], d["opp"], int(d["tgt"]), int(d["rec"]), int(d["recy"]), int(d["car"]), int(d["ry"] - d["kn"]),
+                     int(tds.get((d["gid"], o["pid"]), 0) or 0), sn_(d), round(d["st"], 3), round(d["sd"], 3), int(d["air"])] for d in ss]
+        # last 20 games across seasons (for hit rates and role trends): season, week, opp, then the same columns
+        p["l20"] = [[d["se"], d["wk"], d["opp"], int(d["tgt"]), int(d["rec"]), int(d["recy"]), int(d["car"]), int(d["ry"] - d["kn"]),
+                     sn_(d), round(d["st"], 3), round(d["sd"], 3), int(d["air"])] for d in h[-20:]]
+        # the model's opportunity for next week: expected targets and carries, and the team's projected volume
+        p.setdefault("opp_", {}).update(tgt=round(o["et"], 1), car=round(o["ed"], 1), teamTgt=round(o["tt"], 1), teamRuns=round(o["tr"], 1))
         p["vs"] = [[d["se"], d["wk"], int(d["tgt"]), int(d["rec"]), int(d["recy"]), int(d["car"]), int(d["ry"] - d["kn"])] for d in h if d["opp"] == o["opp"]]
         rk, allowed = rank[o["mkt"]].get((season, o["opp"], o["pos"]), (16, None))
         t = {"soft": [], "mid": [], "tough": []}
