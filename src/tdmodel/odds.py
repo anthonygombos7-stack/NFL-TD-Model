@@ -10,11 +10,12 @@ from zoneinfo import ZoneInfo
 # not books), which gives a market consensus, the best price and line movement for free.
 #
 # Refreshes run on a fixed schedule (Eastern time) so the free 500-credit plan goes where it matters:
-#   Tuesday 10 AM   opening prices, every game in the next 8 days            anytime            ~1 credit a game
+#   Tuesday 7 AM    opening prices, every game in the next 8 days            anytime            ~1 credit a game
 #   Friday 10 AM    every game still to come                                 anytime            ~1 credit a game
 #   Sunday 11 AM    Sunday and Sunday night games (the near-kickoff price)   anytime + first TD ~2 credits a game
 #   Thu, Sat, Mon 5 PM  that night's games                                   anytime + first TD ~2 credits a game
-# About 60-75 credits a week. A missed hourly run catches up within 6 hours. Setting ODDS_REFRESH_HOURS (for example 1
+# About 60-75 credits a week. A missed hourly run catches up within 6 hours. Self-heal: if no stored price belongs to a
+# game still to come, a fetch is forced (at most once every 3 hours), so the board is never left unpriced for long. Setting ODDS_REFRESH_HOURS (for example 1
 # on a paid plan) switches back to refreshing every N hours. Between refreshes the previous prices are reused from the
 # live site's odds.json, so the hourly site updates cost nothing.
 API = "https://api.the-odds-api.com/v4/sports/americanfootball_nfl"
@@ -24,7 +25,7 @@ ANYTIME = "player_anytime_td"
 FIRST = "player_1st_td"
 EASTERN = ZoneInfo("America/New_York")
 # (weekday Mon=0, hour ET, name, window in days ahead, include first TD)
-SLOTS = [(1, 10, "open", 8, False), (4, 10, "midweek", 5, False), (6, 11, "sunday", 1.1, True),
+SLOTS = [(1, 7, "open", 8, False), (4, 10, "midweek", 5, False), (6, 11, "sunday", 1.1, True),
          (3, 17, "thursday", 0.4, True), (5, 17, "saturday", 0.4, True), (0, 17, "monday", 0.4, True)]
 NICKNAMES = {
     "Cardinals": "ARI", "Falcons": "ATL", "Ravens": "BAL", "Bills": "BUF", "Panthers": "CAR", "Bears": "CHI", "Bengals": "CIN",
@@ -65,6 +66,10 @@ def dueSlot(now, done):
                 if key not in done:
                     return key, days, first
     return None
+def started(p, now):
+    return bool(p.get("start")) and datetime.datetime.fromisoformat(p["start"].replace("Z", "+00:00")) <= now
+def upcomingPriced(odds, now):
+    return any(not started(p, now) for p in odds.get("prices", []) if p.get("start"))
 def fetchBooks(key, days, withFirst):
     now = datetime.datetime.now(datetime.timezone.utc)
     events = requests.get(f"{API}/events", params={"apiKey": key}, timeout=60)
@@ -116,7 +121,14 @@ def updateOdds():
         slot = (f"every-{now.isoformat(timespec='minutes')}", 8, True) if age >= datetime.timedelta(hours=float(every)) - datetime.timedelta(minutes=10) else None
     else:
         slot = dueSlot(now, done) or (("first-fetch", 8, False) if not old.get("prices") else None)
+        if not slot and not upcomingPriced(old, now):
+            age = now - datetime.datetime.fromisoformat(old["fetched"]) if old.get("fetched") else datetime.timedelta(days=99)
+            if age >= datetime.timedelta(hours=3):
+                slot = (f"{now.astimezone(EASTERN).date()}-selfheal-{now.hour}", 8, False)
+                print("Odds: no prices for any game still to come, forcing a refresh")
     if not slot:
+        # drop prices for games that have kicked off, so they can never attach to a later game
+        old["prices"] = [p for p in old.get("prices", []) if not started(p, now)]
         print(f"Odds: no refresh due, reusing prices from {old.get('fetched')}")
         with open(OUTPUT, "w") as f:
             json.dump(old, f)
@@ -190,9 +202,16 @@ def matchOdds(pred, odds):
     # teams that meet twice (division rivals): prices belong to their next meeting only
     pair = up.apply(lambda r: "-".join(sorted([r["team"], r["opp"]])), axis=1)
     up = up[up["week"] == up.groupby(pair)["week"].transform("min")]
+    # kickoff date in Eastern time, so a price only lands on the game played that day (audit Dec 2026: Week 13 CIN@CLE
+    # prices were landing on Week 18 CLE@CIN because the join used the team pair alone)
+    if "start" in table.columns:
+        table["day"] = pd.to_datetime(table["start"], utc=True, errors="coerce").dt.tz_convert(EASTERN).dt.strftime("%Y-%m-%d")
+    else:
+        table["day"] = None
     for _, r in up.iterrows():
-        # the same matchup, so a player's price only lands on the game it was posted for
-        g = table[((table["home"] == r["team"]) & (table["away"] == r["opp"])) | ((table["home"] == r["opp"]) & (table["away"] == r["team"]))]
+        # the same matchup on the same day, so a player's price only lands on the game it was posted for
+        g = table[(((table["home"] == r["team"]) & (table["away"] == r["opp"])) | ((table["home"] == r["opp"]) & (table["away"] == r["team"])))
+                  & (table["day"] == str(r.get("date"))[:10])]
         if g.empty:
             continue
         hit = findPlayer(g[g["market"] == ANYTIME], r)
