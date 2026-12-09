@@ -139,6 +139,12 @@ def updateOdds():
     except requests.RequestException as error:
         print("Odds: fetch failed, keeping previous prices", error)
         return old
+    if withFirst:  # near-kickoff slots: also log FanDuel's prop lines for grading the props model (prop_lines.py)
+        try:
+            from .prop_lines import logLines
+            remaining = logLines(key, days, remaining, teamAbbr, now)
+        except (requests.RequestException, ValueError, OSError) as error:
+            print("Prop lines: failed, TD odds unaffected", error)
     fetched = now.isoformat(timespec="seconds")
     # replace prices only for the games just fetched (and drop games that have started); keep the rest
     refreshed = {(g, m) for g in games for m in ([ANYTIME, FIRST] if withFirst else [ANYTIME])}
