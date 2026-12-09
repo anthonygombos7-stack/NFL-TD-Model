@@ -154,6 +154,32 @@ def transparency(pred, odds):
             market = {"rows": len(m), "weeks": int(m["week"].nunique()), "model": ll(m["prob"]), "market": ll(m["mkt"]),
                       "blend": ll((m["prob"] + m["mkt"]) / 2)}
     return {"fresh": fresh, "changes": changes, "drivers": drivers, "market": market}
+def proof(pred):
+    # the evidence a skeptic asks for: (1) every backtest season scored out of sample against a position-average baseline
+    # fitted only on earlier seasons, (2) every archived closing price: model chance vs the books' chance vs what happened
+    out = {"seasons": [], "market": []}
+    if os.path.exists(DATA + "backtest.csv"):
+        b = pd.read_csv(DATA + "backtest.csv")
+        ll = lambda y, p: float(-(y * np.log(np.clip(p, 0.001, 0.999)) + (1 - y) * np.log(1 - np.clip(p, 0.001, 0.999))).mean())
+        for s, g in b.groupby("season"):
+            prior = b[b["season"] < s]
+            if prior.empty:
+                continue
+            base = g["pos"].map(prior.groupby("pos")["anyTD"].mean()).fillna(prior["anyTD"].mean())
+            top = g.sort_values("prob", ascending=False).groupby("week").head(10)
+            out["seasons"].append({"season": int(s), "rows": int(len(g)), "model": ll(g["anyTD"], g["prob"]), "base": ll(g["anyTD"], base),
+                                   "predicted": float(g["prob"].mean()), "actual": float(g["anyTD"].mean()),
+                                   "topPred": float(top["prob"].mean()), "topHit": float(top["anyTD"].mean())})
+    if os.path.exists(DATA + "price_archive.json"):
+        with open(DATA + "price_archive.json") as f:
+            arc = [v for v in json.load(f).values() if v.get("td") is not None and v.get("mkt") is not None and not v.get("void")]
+        if arc:
+            a = pd.DataFrame(arc)
+            a["bin"] = pd.cut(a["prob"], [0, 0.1, 0.2, 0.3, 0.4, 0.5, 1], include_lowest=True)
+            for b_, g in a.groupby("bin", observed=True):
+                out["market"].append({"range": f"{int(b_.left * 100)}-{int(b_.right * 100)}%", "n": int(len(g)), "model": float(g["prob"].mean()),
+                                      "book": float(g["mkt"].mean()), "actual": float((g["td"] > 0).mean())})
+    return out
 def exportSite():
     with open(DATA + "model_report.json") as f:
         report = json.load(f)
@@ -260,7 +286,7 @@ def exportSite():
     data = {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "season": season, "nextWeek": nextWeek,
             "teamNames": TEAM_NAMES, "missing": missing, "sim": simParams(), "track": track, "closing": closing, "defense": defenseTable(season),
             "odds": {"fetched": odds.get("fetched"), "remaining": odds.get("remaining"), "matched": sum(v.get("fd") is not None for v in fanduel.values()),
-                     "books": len({p.get("book", "fanduel") for p in odds.get("prices", [])})} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report, "transparency": transparency(pred, odds)}
+                     "books": len({p.get("book", "fanduel") for p in odds.get("prices", [])})} if odds else None, "games": gameList, "preds": rows, "players": players, "weeks": weeks, "report": report, "transparency": transparency(pred, odds), "proof": proof(pred)}
     with open(OUTPUT, "w") as f:
         f.write("window.TD_DATA = " + json.dumps(clean(data), separators=(",", ":")) + ";\n")
     print(f"Exported {len(rows)} predictions, {len(players)} players, weeks {weeks[0]['week']}-{weeks[-1]['week']}")
