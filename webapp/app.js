@@ -857,7 +857,7 @@ function closeReport() { $("drawer").hidden = true; document.body.style.overflow
 function renderAll() { renderBoard(); renderSlip(); renderGames(); renderResults(); renderTrack(); renderBets(); renderDefense(); }
 function show(view) {
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.view === view));
-  ["board", "games", "last", "bets", "defense", "ask", "report"].forEach((v) => { $("view-" + v).hidden = v !== view; });
+  ["board", "games", "props", "last", "bets", "defense", "ask", "report"].forEach((v) => { $("view-" + v).hidden = v !== view; });
   document.querySelector(`#tabs [data-view="${view}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
 }
@@ -941,8 +941,8 @@ function boot() {
   });
   $("slip").addEventListener("change", (e) => { if (e.target.id === "slipOdds") { const o = parseOdds(e.target.value); state.slipOdds = o == null ? "" : fmtOdds(o); renderSlip(); } });
   const start = location.hash.slice(1);
-  show(["board", "games", "last", "bets", "defense", "ask", "report"].includes(start) ? start : "board");
-  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["board", "games", "last", "bets", "defense", "ask", "report"].includes(v)) show(v); });
+  show(["board", "games", "props", "last", "bets", "defense", "ask", "report"].includes(start) ? start : "board");
+  window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["board", "games", "props", "last", "bets", "defense", "ask", "report"].includes(v)) show(v); });
 }
 boot();
 }

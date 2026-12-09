@@ -240,6 +240,69 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
 .trend .spark i { width: 9px; min-height: 2px; background: var(--turf); border-radius: 2px 2px 0 0; }
 .trend b { text-align: right; white-space: nowrap; }
 .bestbook { background: var(--turf-soft); font-weight: 700; }
+/* player props tab */
+#view-props .note { background: var(--surface-2); border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px; color: var(--ink-2); font-size: 14px; margin-bottom: 14px; }
+#view-props .safe { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; margin: 6px 0 22px; }
+#view-props .safe .panel { padding: 12px 14px; }
+#view-props .safe b { font-weight: 600; display: block; }
+#view-props .safe .big { font: 800 26px/1.1 var(--display); color: var(--turf); }
+#view-props .safe small { color: var(--muted); font-size: 13px; }
+#view-props .prow { border-top: 1px solid var(--line); }
+#view-props .prow:first-child { border-top: 0; }
+#view-props .prow > button { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(150px, 220px) 64px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 14px; cursor: pointer; }
+#view-props .prow > button:hover { background: var(--surface-2); }
+#view-props .prow > button:focus-visible { outline: 2px solid var(--turf); outline-offset: -2px; }
+#view-props .proj { text-align: right; }
+#view-props .proj b { font: 800 24px/1 var(--display); display: block; }
+#view-props .proj small { color: var(--muted); font-size: 12px; }
+#view-props .ladder { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+#view-props .rung { flex: none; width: 66px; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; text-align: center; position: relative; overflow: hidden; background: var(--surface); }
+#view-props .rung i { position: absolute; inset: auto 0 0 0; background: var(--turf-soft); z-index: 0; }
+#view-props .rung * { position: relative; z-index: 1; }
+#view-props .rung .l { font: 700 13px var(--display); color: var(--ink-2); display: block; }
+#view-props .rung .p { font: 700 16px var(--body); display: block; font-variant-numeric: tabular-nums; }
+#view-props .rung .s { font-size: 12px; color: var(--muted); display: block; }
+#view-props .rung.hot { border-color: var(--turf); }
+#view-props .rung.hot .s { color: var(--good); font-weight: 700; }
+#view-props .flag { font: 700 11px var(--body); padding: 1px 6px; border-radius: 4px; margin-left: 4px; white-space: nowrap; }
+#view-props .flag.qb { color: var(--zone); border: 1px solid var(--zone); }
+#view-props .flag.inj { color: var(--bad); border: 1px solid var(--bad); }
+#view-props .flag.wd { color: var(--warn); border: 1px solid var(--warn); }
+#view-props .detail { padding: 4px 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; }
+#view-props table { border-collapse: collapse; width: 100%; font-size: 15px; }
+#view-props th,#view-props td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+#view-props th:first-child,#view-props td:first-child { text-align: left; }
+#view-props th { font-size: 13px; color: var(--muted); font-weight: 600; }
+#view-props .check { padding: 12px; }
+#view-props .check label { font-size: 14px; color: var(--ink-2); display: block; margin-bottom: 6px; }
+#view-props .check input { width: 100%; }
+#view-props .res { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+#view-props .res div { background: var(--surface-2); border-radius: 6px; padding: 8px; text-align: center; }
+#view-props .res b { font: 800 24px var(--display); display: block; }
+#view-props .res small { color: var(--muted); font-size: 12px; }
+#view-props .pgrade { display:flex; gap:14px; align-items:center; margin-bottom:12px; }
+#view-props .pgrade .g { font: 800 40px/1 var(--display); width:64px; height:64px; border-radius:10px; display:grid; place-items:center; background:var(--turf); color:#fff; flex:none; }
+#view-props .pgrade .g.mid { background: var(--warn); }
+#view-props .pgrade .g.low { background: var(--muted); }
+#view-props .why { margin:0 0 14px; padding:0; list-style:none; font-size:15px; }
+#view-props .why li { padding:3px 0 3px 22px; position:relative; }
+#view-props .why li::before { position:absolute; left:2px; font-weight:800; font-size:12px; top:6px; }
+#view-props .why li.up::before { content:"▲"; color:var(--good); }
+#view-props .why li.dn::before { content:"▼"; color:var(--bad); }
+#view-props .why li.eq::before { content:"●"; color:var(--muted); font-size:9px; top:8px; }
+#view-props .sec { font: 700 16px var(--display); margin: 14px 0 6px; color: var(--ink-2); letter-spacing:.02em; text-transform: uppercase; }
+#view-props .tiers { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+#view-props .tiers div { background:var(--surface-2); border-radius:6px; padding:8px; text-align:center; border:1px solid transparent; }
+#view-props .tiers div.now { border-color: var(--turf); background: var(--turf-soft); }
+#view-props .tiers b { font: 800 22px var(--display); display:block; }
+#view-props .tiers small { color:var(--muted); font-size:12px; display:block; }
+#view-props .scroll { overflow-x:auto; }
+#view-props .key { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+@media (max-width: 720px) {
+#view-props .prow > button { grid-template-columns: minmax(0, 1fr) 60px; }
+#view-props .ladder { grid-column: 1 / -1; }
+#view-props .detail { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
@@ -250,6 +313,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
     <nav role="tablist" id="tabs">
       <button role="tab" data-view="board" aria-selected="true">This week</button>
       <button role="tab" data-view="games">By game</button>
+      <button role="tab" data-view="props">Props</button>
       <button role="tab" data-view="last">Results</button>
       <button role="tab" data-view="bets">My bets</button>
       <button role="tab" data-view="defense">Defense</button>
@@ -292,6 +356,20 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
     <p class="lede" id="gamesLede">Tap a game to see each team's likeliest scorers and the Vegas implied points the model uses. Click a player for his report.</p>
     <div id="gamesBanner"></div>
     <div class="games" id="games"></div>
+  </section>
+  <section id="view-props" hidden>
+<h2>Player props</h2>
+<p class="lede">The model's chance for each over/under and alternate line, from 4,000 simulated games per player. <b>Last 10</b> shows how many of his last 10 games cleared that line. Numbers assume he plays: FanDuel voids a prop if he doesn't. <span id="ppWk" class="key"></span></p>
+<div class="filters" role="group" aria-label="Market">
+<button class="chip" data-m="rec_yards" aria-pressed="true">Receiving yds</button>
+<button class="chip" data-m="receptions" aria-pressed="false">Receptions</button>
+<button class="chip" data-m="rush_yards" aria-pressed="false">Rushing yds</button>
+<select id="ppPos" aria-label="Position"><option value="">All positions</option><option>QB</option><option>RB</option><option>WR</option><option>TE</option></select>
+<input type="text" id="ppQ" placeholder="Search player or team" aria-label="Search">
+</div>
+<div class="panel rows" id="ppList"></div>
+<p class="key">Shaded box height = the model's chance. Green border = 10/10 in his last 10. Tap a player for his report.</p>
+
   </section>
   <section id="view-last" hidden>
     <h2 id="lastTitle">Results</h2>
@@ -414,7 +492,7 @@ footer { color: var(--muted); font-size: 13px; padding-block: 0 32px; }
 <footer class="pad"><div class="wrap" id="foot"></div></footer>
 <script>
 // load the data and code fresh on every open, so an installed app never shows a stale saved copy
-{ const t = Date.now(); for (const f of ["data.js", "app.js"]) document.write(`<script src="${f}?t=${t}"><\/script>`); }
+{ const t = Date.now(); for (const f of ["data.js", "app.js", "props.js"]) document.write(`<script src="${f}?t=${t}"><\/script>`); }
 </script>
 </body>
 </html>

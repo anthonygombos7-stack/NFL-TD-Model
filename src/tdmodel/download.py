@@ -20,7 +20,10 @@ ZONE_NAMES = [z[2] for z in ZONES]
 PBP_COLUMNS = ["game_id", "season", "week", "season_type", "posteam", "defteam", "play_type", "rush", "pass", "yardline_100",
                "rusher_player_id", "rusher_player_name", "receiver_player_id", "receiver_player_name",
                "passer_player_id", "passer_player_name", "qb_dropback", "qb_kneel", "qb_spike", "two_point_attempt",
-               "rush_touchdown", "pass_touchdown", "td_player_id", "td_player_name", "td_team", "air_yards", "fixed_drive", "epa", "touchdown"]
+               "rush_touchdown", "pass_touchdown", "td_player_id", "td_player_name", "td_team", "air_yards", "fixed_drive", "epa", "touchdown",
+               # player props (props.py)
+               "rush_attempt", "pass_attempt", "complete_pass", "receiving_yards", "rushing_yards", "qb_scramble", "home_team",
+               "spread_line", "total_line", "wind", "temp", "roof", "pass_oe"]
 def fetch(url):
     for attempt in range(3):
         try:
@@ -105,6 +108,8 @@ def downloadSeason(season):
     os.makedirs(SEASONS, exist_ok=True)
     pbp = pd.read_parquet(io.BytesIO(fetch(f"{RELEASE}pbp/play_by_play_{season}.parquet")), columns=PBP_COLUMNS)
     player, league, team = reduceSeason(pbp)
+    from src.tdmodel.props import reduceProps
+    reduceProps(pbp, season)
     player.round(2).to_csv(f"{SEASONS}player_games_{season}.csv", index=False)
     team.round(3).to_csv(f"{SEASONS}team_games_{season}.csv", index=False)
     downloadSnaps(season)
