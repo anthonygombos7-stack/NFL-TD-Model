@@ -211,7 +211,37 @@ def espnStatus():
     names.append(pd.DataFrame({"id": p["gsis_id"], "team": p["latest_team"], "key": p["display_name"].map(normName)}))
     lookup = pd.concat(names).dropna().drop_duplicates(["team", "key"])
     m = e.merge(lookup, left_on=["abbr", "key"], right_on=["team", "key"], how="inner")
-    return {row["id"]: (row["status"], row["comment"] if isinstance(row["comment"], str) else None) for _, row in m.iterrows()}
+    return {row["id"]: (row["status"], row["comment"] if isinstance(row["comment"], str) else None, row["date"], row["abbr"]) for _, row in m.iterrows()}
+GAME_STATUS = {"Out", "Questionable", "Doubtful"}
+def freshESPN(espn, games, season):
+    # an Out / Questionable / Doubtful entry posted before the team's last kickoff was about that game, not the next one:
+    # ESPN often leaves it up after the player is cleared, so it is dropped (IR, PUP and suspensions are kept)
+    last = games[games["played"] & (games["season"] == season)].copy()
+    last["kick"] = pd.to_datetime(last["gameday"] + " " + last["gametime"].fillna("13:00"), errors="coerce").dt.tz_localize("America/New_York")
+    lastKick = last.groupby("team")["kick"].max()
+    keep = {}
+    for pid, (st, note, date, team) in espn.items():
+        posted = pd.to_datetime(date, utc=True, errors="coerce")
+        k = lastKick.get(team)
+        if st in GAME_STATUS and k is not None and posted == posted and posted < k:
+            continue
+        keep[pid] = (st, note)
+    return keep
+def starterQBs(recent, lastGames, unavailable=()):
+    # each team's starting QB: most dropbacks in its latest game among QBs not ruled out; if none of them is available,
+    # most dropbacks over the last four games. Backups get no row, so a benched or reserve QB never shows on the board.
+    q = recent[recent["pos"] == "QB"].merge(lastGames[["game_id", "team"]], on=["game_id", "team"])
+    q = q.assign(db=q["dropbacks"].fillna(0))
+    latest = lastGames.sort_values("date").groupby("team")["game_id"].last()
+    st = {}
+    for team, g in q.groupby("team"):
+        g = g[~g["playerId"].isin(unavailable)]
+        if g.empty:
+            continue
+        last = g[g["game_id"] == latest.get(team)]
+        pick = last if last["db"].sum() > 0 else g
+        st[team] = pick.groupby("playerId")["db"].sum().idxmax()
+    return st
 def addESPNOuts(espn, season, week):
     # players ESPN has Out or on IR count as unavailable this week, so their usage goes to teammates (see vacated)
     path = f"{SEASONS}status_{season}.csv"
@@ -256,7 +286,7 @@ def upcomingPlayers(df, games):
     except (pd.errors.EmptyDataError, KeyError):
         pass
     # ESPN's report is fresher than the nflverse file, so it wins for next week; Out, IR and suspensions come off the board
-    espn = espnStatus()
+    espn = freshESPN(espnStatus(), games, season)
     for pid, (st, _) in espn.items():
         status[pid] = "Out" if st in ESPN_OUT else st
     addESPNOuts(espn, season, week)
@@ -274,6 +304,11 @@ def upcomingPlayers(df, games):
     SEASON_OUT.clear()
     SEASON_OUT.update(pid for pid, (st, note) in espn.items() if st in ESPN_OUT and isinstance(note, str) and SEASON_OVER.search(note))
     NEXT_WEEK[season] = week
+    # backup QBs come off: next week's starter skips anyone ruled out; later weeks assume the healthy starter
+    outNow = {pid for pid, s_ in status.items() if s_ == "Out"} | set(rows.loc[rows["reserve"].fillna(False), "playerId"]) | SEASON_OUT
+    startNext, startLater = starterQBs(recent, lastGames, outNow), starterQBs(recent, lastGames, SEASON_OUT)
+    starter = np.where(nextWeek, rows["team"].map(startNext), rows["team"].map(startLater))
+    rows = rows[(rows["pos"] != "QB") | (rows["playerId"] == starter)]
     rows = rows[(rows["injury"] != "Out") & ~rows["playerId"].isin(SEASON_OUT)]
     return rows, week
 def buildFeatures():
