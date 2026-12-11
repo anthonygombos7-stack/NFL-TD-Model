@@ -1,5 +1,5 @@
 {
- "checked": "2026-12-11T04:59+00:00",
+ "checked": "2026-12-11T06:59+00:00",
  "healthy": true,
  "checks": {
   "predictions": {
@@ -12,7 +12,7 @@
   },
   "odds": {
    "ok": true,
-   "detail": "prices from 2026-12-11T00:04:02+00:00 (5h old)"
+   "detail": "prices from 2026-12-11T00:04:02+00:00 (7h old)"
   },
   "oddsCredits": {
    "ok": true,
