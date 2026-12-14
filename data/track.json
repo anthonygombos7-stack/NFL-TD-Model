@@ -503,6 +503,7 @@
    "close": 850,
    "closeAt": "2026-12-13T23:56+00:00",
    "closeProb": 0.2016,
+   "clv": 0.0,
    "flaggedAt": "2026-12-12T16:56+00:00",
    "game": "2026_14_BUF_GB",
    "market": 0.1026,
@@ -512,6 +513,8 @@
    "pos": "RB",
    "price": 850,
    "prob": 0.2017,
+   "profit": 0.0,
+   "result": "void",
    "season": 2026,
    "team": "GB",
    "week": 14
@@ -940,6 +943,7 @@
    "close": 800,
    "closeAt": "2026-12-13T17:31+00:00",
    "closeProb": 0.1919,
+   "clv": -0.0139,
    "flaggedAt": "2026-12-08T18:10+00:00",
    "game": "2026_14_TEN_DET",
    "market": 0.1429,
@@ -949,6 +953,8 @@
    "pos": "TE",
    "price": 700,
    "prob": 0.201,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "DET",
    "week": 14
@@ -1020,5 +1026,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-14T11:17+00:00"
+ "updated": "2026-12-14T13:04+00:00"
 }
