@@ -1,10 +1,10 @@
 {
- "checked": "2026-12-14T02:04+00:00",
+ "checked": "2026-12-14T04:00+00:00",
  "healthy": true,
  "checks": {
   "predictions": {
    "ok": true,
-   "detail": "53 players priced for week 14 (2 games left)"
+   "detail": "52 players priced for week 14 (2 games left)"
   },
   "injuries": {
    "ok": true,
@@ -12,7 +12,7 @@
   },
   "odds": {
    "ok": true,
-   "detail": "prices from 2026-12-13T17:06:10+00:00 (9h old)"
+   "detail": "prices from 2026-12-13T17:06:10+00:00 (11h old)"
   },
   "oddsCredits": {
    "ok": true,
