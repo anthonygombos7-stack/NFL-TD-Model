@@ -879,6 +879,38 @@
    "team": "NYG",
    "week": 14
   },
+  "2026_14_PIT_JAX|00-0036158": {
+   "close": 700,
+   "closeAt": "2026-12-14T22:31+00:00",
+   "flaggedAt": "2026-12-14T22:31+00:00",
+   "game": "2026_14_PIT_JAX",
+   "market": 0.1231,
+   "name": "J.K. Dobbins",
+   "opp": "PIT",
+   "playerId": "00-0036158",
+   "pos": "RB",
+   "price": 700,
+   "prob": 0.2056,
+   "season": 2026,
+   "team": "JAX",
+   "week": 14
+  },
+  "2026_14_PIT_JAX|00-0038611": {
+   "close": 700,
+   "closeAt": "2026-12-14T22:31+00:00",
+   "flaggedAt": "2026-12-14T22:31+00:00",
+   "game": "2026_14_PIT_JAX",
+   "market": 0.1429,
+   "name": "Chris Rodriguez Jr.",
+   "opp": "PIT",
+   "playerId": "00-0038611",
+   "pos": "RB",
+   "price": 700,
+   "prob": 0.2256,
+   "season": 2026,
+   "team": "JAX",
+   "week": 14
+  },
   "2026_14_TB_BAL|00-0038129": {
    "close": 480,
    "closeAt": "2026-12-13T17:31+00:00",
@@ -1026,5 +1058,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-14T20:44+00:00"
+ "updated": "2026-12-14T22:31+00:00"
 }
