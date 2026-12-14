@@ -714,6 +714,7 @@
    "close": 650,
    "closeAt": "2026-12-13T19:34+00:00",
    "closeProb": 0.2201,
+   "clv": -0.0095,
    "flaggedAt": "2026-12-11T15:02+00:00",
    "game": "2026_14_LAC_LV",
    "market": 0.1481,
@@ -723,6 +724,8 @@
    "pos": "WR",
    "price": 600,
    "prob": 0.2205,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "LV",
    "week": 14
@@ -731,6 +734,7 @@
    "close": 310,
    "closeAt": "2026-12-13T19:34+00:00",
    "closeProb": 0.2895,
+   "clv": -0.0061,
    "flaggedAt": "2026-12-11T15:02+00:00",
    "game": "2026_14_LAC_LV",
    "market": 0.2439,
@@ -740,6 +744,8 @@
    "pos": "WR",
    "price": 300,
    "prob": 0.2897,
+   "profit": 300.0,
+   "result": "won",
    "season": 2026,
    "team": "LV",
    "week": 14
@@ -748,6 +754,7 @@
    "close": 380,
    "closeAt": "2026-12-13T19:34+00:00",
    "closeProb": 0.2541,
+   "clv": -0.0044,
    "flaggedAt": "2026-12-11T15:02+00:00",
    "game": "2026_14_LAC_LV",
    "market": 0.2273,
@@ -757,6 +764,8 @@
    "pos": "TE",
    "price": 370,
    "prob": 0.2543,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "LV",
    "week": 14
@@ -765,6 +774,7 @@
    "close": 600,
    "closeAt": "2026-12-13T21:22+00:00",
    "closeProb": 0.2039,
+   "clv": -0.0238,
    "flaggedAt": "2026-12-08T16:28+00:00",
    "game": "2026_14_LA_SF",
    "market": 0.18,
@@ -774,6 +784,8 @@
    "pos": "RB",
    "price": 500,
    "prob": 0.2085,
+   "profit": 500.0,
+   "result": "won",
    "season": 2026,
    "team": "SF",
    "week": 14
@@ -782,6 +794,7 @@
    "close": 800,
    "closeAt": "2026-12-13T21:22+00:00",
    "closeProb": 0.2211,
+   "clv": 0.0058,
    "flaggedAt": "2026-12-08T16:28+00:00",
    "game": "2026_14_LA_SF",
    "market": 0.1292,
@@ -791,6 +804,8 @@
    "pos": "TE",
    "price": 850,
    "prob": 0.2158,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "LA",
    "week": 14
@@ -839,6 +854,7 @@
    "close": 250,
    "closeAt": "2026-12-13T21:22+00:00",
    "closeProb": 0.3303,
+   "clv": 0.0,
    "flaggedAt": "2026-12-13T17:06+00:00",
    "game": "2026_14_NYG_SEA",
    "market": 0.2857,
@@ -848,6 +864,8 @@
    "pos": "RB",
    "price": 250,
    "prob": 0.337,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "NYG",
    "week": 14
@@ -996,5 +1014,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-13T23:56+00:00"
+ "updated": "2026-12-14T01:35+00:00"
 }
