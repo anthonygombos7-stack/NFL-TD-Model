@@ -483,6 +483,7 @@
    "close": 330,
    "closeAt": "2026-12-13T23:56+00:00",
    "closeProb": 0.2595,
+   "clv": 0.0,
    "flaggedAt": "2026-12-11T00:04+00:00",
    "game": "2026_14_BUF_GB",
    "market": 0.2353,
@@ -492,6 +493,8 @@
    "pos": "WR",
    "price": 330,
    "prob": 0.2538,
+   "profit": 330.0,
+   "result": "won",
    "season": 2026,
    "team": "BUF",
    "week": 14
@@ -517,6 +520,7 @@
    "close": 550,
    "closeAt": "2026-12-13T23:56+00:00",
    "closeProb": 0.2099,
+   "clv": 0.011,
    "flaggedAt": "2026-12-09T09:24+00:00",
    "game": "2026_14_BUF_GB",
    "market": 0.16,
@@ -526,6 +530,8 @@
    "pos": "WR",
    "price": 600,
    "prob": 0.2049,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "BUF",
    "week": 14
@@ -1014,5 +1020,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-14T04:00+00:00"
+ "updated": "2026-12-14T06:11+00:00"
 }
