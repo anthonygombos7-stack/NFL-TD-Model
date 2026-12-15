@@ -6,3 +6,4 @@ data/upcoming.csv
 __pycache__/
 webapp/props.json
 webapp/prop_lines.json
+research/oddspapi_probe/

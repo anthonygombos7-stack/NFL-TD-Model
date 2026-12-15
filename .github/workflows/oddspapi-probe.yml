@@ -1,0 +1,36 @@
+# Manual, one-off check of OddsPapi's free tier for past FanDuel anytime-TD prices (for a weeks 1-12 backtest).
+# Run it from the Actions tab ("OddsPapi probe" > Run workflow). Needs the ODDSPAPI_KEY repo secret.
+# Uses a handful of the 250 free monthly requests. It never touches The Odds API or the live site.
+name: OddsPapi probe
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Start date (YYYY-MM-DD)"
+        default: "2026-10-08"
+      to:
+        description: "End date (YYYY-MM-DD)"
+        default: "2026-10-13"
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Probe OddsPapi
+        run: python research/oddspapi_probe.py
+        env:
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+          PROBE_FROM: ${{ inputs.from }}
+          PROBE_TO: ${{ inputs.to }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oddspapi-probe
+          path: research/oddspapi_probe/
+          if-no-files-found: ignore
