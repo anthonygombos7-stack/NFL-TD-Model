@@ -5,7 +5,7 @@ import pandas as pd
 from src.tdmodel.download import DATA, RAW
 from src.tdmodel.odds import implied
 # Top plays track record, kept in data/track.json and committed by the hourly GitHub run so it survives between runs.
-# A player is logged the first time he qualifies as a Top play (the same rules as the site: 20%+ chance, FanDuel price at
+# A player is logged the first time he qualifies as a Top play (the same rules as the site: 25%+ chance, FanDuel price at
 # least 2 points under the model, not on the injury report or just back, other books no more than 10 points below the
 # model), at FanDuel's price at that moment. Until kickoff his latest FanDuel price is kept as the closing price.
 # After the game the play is graded: profit on a $100 bet, and closing-line value (did the price move toward the model?).
@@ -15,15 +15,18 @@ TRACK = DATA + "track.json"
 # game: our own odds history, built for free, for testing later whether blending the model with the market beats it alone
 ARCHIVE = DATA + "price_archive.json"
 STAKE = 100
-RULES = {"minChance": 0.2, "minEdge": 0.02, "maxModelOverMarket": 0.10}
+RULES = {"minChance": 0.25, "minEdge": 0.02, "maxModelOverMarket": 0.10}
+# The bar was 20% until 2026-12-15. Since then, players who pass every rule but sit at 20-25% are logged on paper in
+# track["paper"] (graded the same way, never part of the Top plays record), so the 25% bar can be checked against the old one.
+PAPER_MIN = 0.20
 def load():
     if os.path.exists(TRACK):
         with open(TRACK) as f:
             return json.load(f)
     return {"stake": STAKE, "rules": RULES, "plays": {}}
-def qualifies(r, m):
+def qualifies(r, m, minChance=None):
     fd = m.get("fd")
-    if fd is None or r["prob"] < RULES["minChance"]:
+    if fd is None or r["prob"] < (RULES["minChance"] if minChance is None else minChance):
         return False
     if isinstance(r.get("injury"), str) or r.get("returning") == True:
         return False
@@ -42,7 +45,9 @@ def snapInfo(pred):
     return set(snaps["game_id"]), set(zip(on["game_id"], on["pfr_player_id"])), pfr
 def updateTrack(pred, prices):
     track = load()
+    track["rules"] = RULES
     plays = track["plays"]
+    paper = track.setdefault("paper", {})
     games = pd.read_csv(RAW + "games.csv").set_index("game_id")
     now = datetime.datetime.now(datetime.timezone.utc)
     def started(gid):
@@ -59,13 +64,14 @@ def updateTrack(pred, prices):
         m = prices.get((r["game_id"], r["playerId"]))
         if not m or started(r["game_id"]):
             continue
-        if key in plays:
+        book = plays if key in plays else paper if key in paper else None
+        if book is not None:
             if m.get("fd") is not None:
-                plays[key]["close"] = m["fd"]
-                plays[key]["closeAt"] = stamp
-                plays[key]["closeProb"] = round(float(r["prob"]), 4)
-        elif qualifies(r, m):
-            plays[key] = {"season": int(r["season"]), "week": int(r["week"]), "game": r["game_id"], "playerId": r["playerId"],
+                book[key]["close"] = m["fd"]
+                book[key]["closeAt"] = stamp
+                book[key]["closeProb"] = round(float(r["prob"]), 4)
+        elif (target := plays if qualifies(r, m) else paper if qualifies(r, m, PAPER_MIN) else None) is not None:
+            target[key] = {"season": int(r["season"]), "week": int(r["week"]), "game": r["game_id"], "playerId": r["playerId"],
                           "name": r["fullName"] if isinstance(r.get("fullName"), str) else r["name"], "team": r["team"], "opp": r["opp"],
                           "pos": r["pos"], "prob": round(float(r["prob"]), 4), "price": int(m["fd"]), "flaggedAt": stamp,
                           "market": round(m["mkt"], 4) if m.get("mkt") is not None else None, "close": int(m["fd"]), "closeAt": stamp}
@@ -75,7 +81,7 @@ def updateTrack(pred, prices):
     # (a play marked void by mistake while the stats were missing is graded again once they arrive)
     loaded = set(played.index.get_level_values(0))
     snapGames, snapped, pfr = snapInfo(pred)
-    for key, p in plays.items():
+    for key, p in [*plays.items(), *paper.items()]:
         if p.get("result") == "void":  # re-decided every run, so an early call never sticks
             p.pop("result"); p.pop("profit", None); p.pop("clv", None)
         if p.get("result") or p["game"] not in games.index or pd.isna(games.loc[p["game"], "home_score"]) or p["game"] not in loaded:
@@ -180,4 +186,7 @@ def summary(track):
         return "2-5 pts" if e < 0.05 else "5-10 pts" if e < 0.10 else "10+ pts"
     return {"byPos": split(lambda p: p["pos"], ["RB", "WR", "TE", "QB"]), "byEdge": split(edgeBand, ["2-5 pts", "5-10 pts", "10+ pts"]),
             "stake": STAKE, "overall": block(graded), "weeks": {w: block(ps) for w, ps in sorted(weeks.items())},
-            "plays": sorted(plays, key=lambda p: (p["week"], p.get("result") is None, -p["prob"] + implied(p["price"])))}
+            "plays": sorted(plays, key=lambda p: (p["week"], p.get("result") is None, -p["prob"] + implied(p["price"]))),
+            "rules": track.get("rules", RULES),
+            # paper list: plays at 20-25% logged since the bar moved to 25% on 2026-12-15 (not bet, not in the record above)
+            "paper": block([p for p in track.get("paper", {}).values() if p.get("result") in ("won", "lost")]) | {"pending": sum(not p.get("result") for p in track.get("paper", {}).values())}}
