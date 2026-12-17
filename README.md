@@ -18,9 +18,10 @@ Each player's chance of scoring is predicted from pregame information only:
 
 Touchdowns are anything the player scores himself (rushing, receiving, returns, fumble recoveries), which is how FanDuel settles anytime TD bets. Passing TDs don't count.
 
-Poisson, logistic and boosted-tree versions with different recency windows are all scored with a walk-forward backtest
+Poisson, logistic, boosted-tree and blended versions with different recency windows are all scored with a walk-forward backtest
 (each season from 2016 is predicted by a model trained only on earlier seasons), and the version with the lowest log loss is used.
-Current backtest: log loss 0.4767 against 0.511 for the best simple baseline, and the model is well calibrated from 5% to 50%.
+The version in use is a blend: the average of the logistic model and boosted trees in which more usage can only raise a player's chance. The "why" reasons come from the logistic half.
+Current backtest: log loss 0.4763 against 0.511 for the best simple baseline, and the model is well calibrated from 5% to 50%.
 
 ## The site
 

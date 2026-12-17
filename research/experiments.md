@@ -1,6 +1,6 @@
 # Model experiments log
 
-Every idea tested against the walk-forward backtest (logistic, recency 4, seasons 2016+), so nothing is retested by accident.
+Every idea tested against the walk-forward backtest (recency 4, seasons 2016+; logistic until 2026-12-17, the logistic + boosted-tree blend since), so nothing is retested by accident.
 Metric: log loss (lower is better). Ship only if it improves and the change makes sense.
 
 | Date | Idea | Result (log loss) | Decision |
@@ -20,8 +20,10 @@ Metric: log loss (lower is better). Ship only if it improves and the change make
 | 2026-12-10 | Long-run form (halflife 16 share of team xTD, log xTD, TDs) added to halflife 4 | 0.47657 -> 0.47660; 2026 only: 0.47077 -> 0.47077 | rejected |
 | 2026-12-15 | Top plays bar 20% -> 25% chance (betting rule, not a model change). Replays with estimated FanDuel prices favoured 25% in every setting (2025: ROI ~+25-44% vs +4-17%; 2026 wk1-12 likewise); real wk13-14 prices: 25% bar 20 bets +$555 vs 20% bar 39 bets -$45; model underrated 25%+ players by 2-4.5 pts in 2023-26. Against: 25%+ logged plays beat close only 5 of 23. | n/a (bet selection) | shipped at user's request; 20-25% plays paper-tracked in track.json `paper` to verify |
 | 2026-12-17 | Boosted trees with monotone constraints, alone and averaged 50/50 with logistic | alone 0.47659 -> 0.47793; average 0.47659 -> 0.47627 (2026: 0.47147 -> 0.47114) | alone rejected; average proposed (see proposals.md) |
+| 2026-12-17 | Blend: 50/50 average of logistic and monotone boosted trees (review) | 0.47659 -> 0.47627 (2026: 0.47147 -> 0.47114), re-run confirmed, 7 of 11 seasons better | shipped, reviewed by Opus |
 
 ## Ideas queue
+- Baseline is now the blend (log loss 0.47627): test new ideas with `{"kind": "blend", "halflife": 4}`, not logistic alone. Recheck the blend at season's end; if 2026 turns worse than logistic, go back.
 - Bet timing (needs ~4 graded weeks in data/price_archive.json): for Top plays and all flagged edges, compare FanDuel's opening price (`open`, Tuesday) with the last pre-kickoff price (`fd`). If flagged players' prices usually shorten, the advice is bet early (Tue/Fri); if they drift, wait for Sunday. Report the average move in implied points and the share that shortened, by day flagged. Ship as a note on Top plays ("bet early"/"wait").
 - Stale-line test (needs ~4 graded weeks): FanDuel is "stale" when its implied chance sits below every other book (`range` min) by 1+ pt. Compare scoring rate vs market, CLV and ROI for stale vs non-stale edges. If stale edges beat the rest with n >= 150, add a "Stale line" tag and rank boost on the board.
 - Model + market blend (needs ~4 weeks in data/price_archive.json)
