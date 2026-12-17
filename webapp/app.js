@@ -39,6 +39,36 @@ function topFlag(r) {
   if (r.p - implied(o) < TOP.minEdge) return "no edge";
   return null;
 }
+// Top plays rank by edge at the best price on offer, capped at 5 pts: 5-10 pt edges went 0-7, so the biggest
+// disagreements (often news the model hasn't seen) shouldn't lead the list
+const bestOdds = (r) => state.odds[r.id] != null ? priceOf(r) : Math.max(priceOf(r), r.mk?.best?.[0] ?? -1e9);
+const rankScore = (r) => { const q = implied(bestOdds(r)); return Math.min(r.p - q, 0.05) / (1 - q); };
+// By game: up to 4 best plays in one game, by the Top plays rules. Real Top plays come first; the rest are the closest misses
+// (25%+ without the edge, then under 25%). Red flags stay out. These fillers are never logged to the Top plays record.
+const GAME_PLAYS = 4;
+function gamePlays(gid) {
+  const tier = { "no edge": 1, "under 25%": 2 };
+  const rows = (byWeek[state.week] || []).filter((r) => r.g === gid);
+  const priced = rows.some((r) => priceOf(r) != null);
+  if (!priced) return { priced, plays: rows.filter((r) => !r.inj && !r.ret).sort((a, b) => b.p - a.p).slice(0, GAME_PLAYS).map((r) => ({ r, flag: "no price" })) };
+  // topFlag stops at the first miss, so an under-25% player still needs the red flags checked
+  const red = (r) => r.inj || r.ret || (r.mk && r.mk.mkt != null && r.p - r.mk.mkt > TOP.maxModelOverMarket);
+  const all = rows.filter((r) => priceOf(r) != null && !red(r)).map((r) => ({ r, flag: topFlag(r) }));
+  const t = (x) => x.flag ? tier[x.flag] : 0;
+  // under-25% fillers go by chance to score, so a longshot with a small gap doesn't jump a real scorer
+  all.sort((a, b) => t(a) - t(b) || (t(a) === 2 ? b.r.p - a.r.p : rankScore(b.r) - rankScore(a.r)));
+  // always 3; the 4th only if its price isn't badly short (5+ points worse than fair)
+  return { priced, plays: all.slice(0, GAME_PLAYS).filter((x, i) => i < 3 || x.r.p - implied(priceOf(x.r)) > -0.05) };
+}
+function gamePlaysHTML(gid) {
+  const { priced, plays } = gamePlays(gid);
+  if (!plays.length) return "";
+  const real = plays.filter((x) => !x.flag).length;
+  const note = !priced ? `No ${esc(state.book)} prices yet, so these are the likeliest healthy scorers.` : real === plays.length ? "" :
+    `${real ? "The others miss" : "None clears"} the Top plays bar (25%+ chance, 2+ points of edge)${real ? "" : "; these come closest"}. Not logged in the record.`;
+  return `<div class="gplays"><h4>Top plays this game</h4>${plays.map(({ r, flag }) => { const o = priceOf(r), e = o == null ? null : (r.p - implied(o)) * 100;
+    return `<div class="gplay" data-open="${esc(r.id)}"><span class="who"><b>${esc(name(r.id))}${flag || !priced ? "" : '<span class="boost">Top play</span>'}</b><small>${esc(P[r.id]?.pos)} ${esc(r.t)} · fair ${fair(r.p)}${flag === "under 25%" ? " · under 25%" : ""}</small></span><span class="num">${pct(r.p)}</span><span class="num">${o == null ? "–" : fmtOdds(o)}</span><span class="num ${e > 0 ? "pos-edge" : "neg-edge"}">${e == null ? "–" : (e > 0 ? "+" : "") + e.toFixed(1)}</span></div>`; }).join("").replace(/^/, `<div class="gplay ghead"><span></span><span class="num">Chance</span><span class="num">${esc(state.book)}</span><span class="num">Edge</span></div>`)}${note ? `<p class="note">${note}</p>` : ""}</div>`;
+}
 const isPlayed = () => weekInfo[state.week]?.status === "played";
 function loadWeek() {
   Object.keys(simCache).forEach((k) => delete simCache[k]);
@@ -140,10 +170,6 @@ function renderBoard() {
   let list = (byWeek[state.week] || []).filter((r) => (state.pos === "ALL" || P[r.id]?.pos === state.pos) && (!state.game || r.g === state.game) && terms.every((t) => hay(r).includes(t)));
   // ranked by Kelly score: edge / (1 - FanDuel's implied chance), so the same edge counts for more on a likelier scorer
   const kelly = (r) => { const q = implied(priceOf(r)); return (r.p - q) / (1 - q); };
-  // Top plays rank by edge at the best price on offer, capped at 5 pts: 5-10 pt edges went 0-7, so the biggest
-  // disagreements (often news the model hasn't seen) shouldn't lead the list
-  const bestOdds = (r) => state.odds[r.id] != null ? priceOf(r) : Math.max(priceOf(r), r.mk?.best?.[0] ?? -1e9);
-  const rankScore = (r) => { const q = implied(bestOdds(r)); return Math.min(r.p - q, 0.05) / (1 - q); };
   if (state.top && !played) list = list.filter((r) => !topFlag(r)).sort((a, b) => rankScore(b) - rankScore(a));
   if (state.mktOnly && !played) list = list.filter((r) => (fdVsMkt(r) ?? -1) >= 0.02).sort((a, b) => fdVsMkt(b) - fdVsMkt(a));
   if (state.edgeOnly && !played) list = list.filter((r) => priceOf(r) != null).sort((a, b) => (b.p - implied(priceOf(b))) - (a.p - implied(priceOf(a))));
@@ -317,7 +343,7 @@ function renderGames() {
     };
     const meta = (g.awayScore != null ? "Final" : `${kickoff(g)}${g.total != null ? " · total " + g.total : ""}`) + (wxText(g) ? " · " + wxText(g) : g.roof && ["dome", "closed"].includes(g.roof) ? " · indoors" : "");
     return `<details class="panel game" data-game="${esc(g.id)}"${openGames.has(g.id) ? " open" : ""}><summary><h3>${esc(g.away)} @ ${esc(g.home)}${g.awayScore != null ? ` <span class="final">${g.awayScore}–${g.homeScore}</span>` : ""}</h3><span class="meta">${esc(meta)}</span></summary>
-      ${col(g.away, g.awayImplied, g.awayScore, 0)}${col(g.home, g.homeImplied, g.homeScore, 1)}
+      ${played || g.awayScore != null ? "" : gamePlaysHTML(g.id)}${col(g.away, g.awayImplied, g.awayScore, 0)}${col(g.home, g.homeImplied, g.homeScore, 1)}
       ${sim ? `<p class="note">Bars: touchdowns by each team's skill players in ${SIMS.toLocaleString()} simulated games. No offensive TD at all in ${pct(sim.noTD)}.</p>` : ""}</details>`;
   }).join("") || `<p class="empty">No games this week.</p>`;
   $("games").querySelectorAll("details").forEach((d) => d.addEventListener("toggle", () => openGames[d.open ? "add" : "delete"](d.dataset.game)));
@@ -926,7 +952,7 @@ function boot() {
     const id = e.target.dataset.odds; if (!id) return;
     const o = parseOdds(e.target.value);
     if (o == null) delete state.odds[id]; else state.odds[id] = fmtOdds(o);
-    saveOdds(); renderBoard(); renderSlip();
+    saveOdds(); renderBoard(); renderSlip(); renderGames();
   });
   const toggle = (id) => { state.slip = state.slip.includes(id) ? state.slip.filter((x) => x !== id) : [...state.slip, id]; saveSlip(); renderBoard(); renderSlip(); };
   document.addEventListener("click", (e) => {
