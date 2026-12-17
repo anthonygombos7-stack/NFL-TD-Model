@@ -21,6 +21,8 @@ Metric: log loss (lower is better). Ship only if it improves and the change make
 | 2026-12-15 | Top plays bar 20% -> 25% chance (betting rule, not a model change). Replays with estimated FanDuel prices favoured 25% in every setting (2025: ROI ~+25-44% vs +4-17%; 2026 wk1-12 likewise); real wk13-14 prices: 25% bar 20 bets +$555 vs 20% bar 39 bets -$45; model underrated 25%+ players by 2-4.5 pts in 2023-26. Against: 25%+ logged plays beat close only 5 of 23. | n/a (bet selection) | shipped at user's request; 20-25% plays paper-tracked in track.json `paper` to verify |
 | 2026-12-17 | Boosted trees with monotone constraints, alone and averaged 50/50 with logistic | alone 0.47659 -> 0.47793; average 0.47659 -> 0.47627 (2026: 0.47147 -> 0.47114) | alone rejected; average proposed (see proposals.md) |
 | 2026-12-17 | Blend: 50/50 average of logistic and monotone boosted trees (review) | 0.47659 -> 0.47627 (2026: 0.47147 -> 0.47114), re-run confirmed, 7 of 11 seasons better | shipped, reviewed by Opus |
+| 2026-12-17 | Props: boosted trees on each prop line, averaged 50/50 with the simulator (81,686 lines, 2025-26) | 0.43920 -> 0.43863, but rushing yards worse in both seasons and no gain once recalibrated (0.43829 vs 0.43803) | rejected |
+| 2026-12-17 | Props: calibrate percentages on every season since 2022 instead of 2024 only (walk-forward on 2025-26) | 0.43920 -> 0.43803; better for all three props in both seasons; 25-75% lines 3.1 -> 1.6 pts too high | shipped, user approved |
 
 ## Ideas queue
 - Baseline is now the blend (log loss 0.47627): test new ideas with `{"kind": "blend", "halflife": 4}`, not logistic alone. Recheck the blend at season's end; if 2026 turns worse than logistic, go back.

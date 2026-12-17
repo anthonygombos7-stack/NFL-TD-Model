@@ -12,19 +12,19 @@ from sklearn.isotonic import IsotonicRegression
 # A game simulator, 4,000 runs per player: team play volume from the spread, total, pace and pass rate over expected,
 # each player's share of targets and designed runs (recent games weighted most, games with a different QB or team
 # weighted less), catches and yards per target from his aDOT bucket, yards per carry, the opponent's yards allowed over
-# expectation, wind and cold, scrambles and kneel-downs for QBs. Percentages are calibrated on the 2024 season and tested
-# on 2025-26 (beats a shrunk last-5-games average by 4-6% on CRPS). Players listed Out are removed using the same
+# expectation, wind and cold, scrambles and kneel-downs for QBs. Average yards are corrected on the 2024 season; percentages
+# are calibrated on every season since 2022 (2024 alone left 25-75% lines about 3 points too high). Tested on 2025-26 (beats a shrunk last-5-games average by 4-6% on CRPS). Players listed Out are removed using the same
 # ESPN/nflverse report as the touchdown board; numbers assume the player plays, matching how FanDuel voids props.
 #
 # Data: data/seasons/props_{players,teams,games}_{season}.csv (reduced from play-by-play by reduceProps, current season
-# rebuilt daily), data/props_static.npz (per-play pools from 2021-23) and data/props_calibration.json (fit once on 2024
+# rebuilt daily), data/props_static.npz (per-play pools from 2021-23) and data/props_calibration.json (fit on 2022 onwards
 # by `python -m src.tdmodel.props --calibrate`). Output: webapp/props.json.
 SEASONS = "data/seasons/"
 RAW = "data/raw/"
 STATIC = "data/props_static.npz"
 CALIB = "data/props_calibration.json"
 OUTPUT = "webapp/props.json"
-FIRST, CAL, N = 2021, 2024, 4000
+FIRST, CAL, CAL_FIRST, N = 2021, 2024, 2022, 4000
 PA = dict(A_SH=.08, k_share=.2, k_cr=40, k_ypt=60, k_ypc_rb=20, k_ypc_qb=30, k_adot=100, dk=1000, dp=.7, rush_d=4.3,
           nbd=30, zd=80, yg=60, nbr=8, snap_lo=.8, snap_hi=1.25, wq=.75, wtm=.5)
 LADDER = {"receptions": [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5],
@@ -79,11 +79,11 @@ def rate(h, num, den, prior, k):
     n, _ = wsum(h, num, .04)
     d, _ = wsum(h, den, .04)
     return (n + k * prior) / (d + k)
-def simulate(predictWeek=None, calibrate=False):
-    """Walk every week since 2021 updating player histories; simulate the calibration season and/or the given week.
+def simulate(predictWeek=None, calibrate=None):
+    """Walk every week since 2021 updating player histories; simulate the season given as calibrate and/or the given week.
     predictWeek: (season, week, upcomingRows) with upcomingRows from features.csv."""
     st = np.load(STATIC)
-    last = predictWeek[0] if predictWeek else CAL
+    last = predictWeek[0] if predictWeek else calibrate
     P = loadSeasons("players", last)
     TM = loadSeasons("teams", last)
     G = loadSeasons("games", last).drop_duplicates("game_id").set_index("game_id")
@@ -198,7 +198,7 @@ def simulate(predictWeek=None, calibrate=False):
         return float(np.clip((ew(s[-3:], .5) / max(ew(s, .1), .05)) ** .5, PA["snap_lo"], PA["snap_hi"]))
     K = ["game_id", "posteam", "defteam"]
     for (season, week, isUp), wk in pg.groupby(["season", "week", "up"], sort=True):
-        predict = (calibrate and season == CAL and not isUp) or bool(isUp)
+        predict = (calibrate is not None and season == calibrate and not isUp) or bool(isUp)
         if predict:
             for (gid, team, dt), gm in wk.groupby(K):
                 if (gid, team) not in tf.index:
@@ -287,9 +287,9 @@ def simulate(predictWeek=None, calibrate=False):
             DEF[dt, "rush"].append((ar, er))
     return out, H, pg
 def fitCalibration():
-    # one-off: simulate the 2024 season with only earlier data, fit the yardage mean correction, the QB-change discount
-    # and an isotonic map per market from model chance to real hit rate
-    out, _, _ = simulate(calibrate=True)
+    # one-off: simulate each season with only earlier data. The yardage mean correction and the QB-change discount come from
+    # 2024; the isotonic map per market from model chance to real hit rate comes from every season since 2022
+    out, _, _ = simulate(calibrate=CAL)
     cal = {}
     for mkt in ("rec_yards", "rush_yards"):
         v = [o for o in out if o["mkt"] == mkt]
@@ -300,17 +300,31 @@ def fitCalibration():
     cal["qb_change_rec_yards"] = float(np.mean([o["actual"] for o in v]) / np.mean([o["sims"].mean() for o in v]))
     for o in v:
         o["sims"] = np.round(o["sims"] * cal["qb_change_rec_yards"])
-    for mkt, lines in LADDER.items():
-        ps, hs = [], []
+    ps, hs, rows = defaultdict(list), defaultdict(list), 0
+    def collect(sims):
+        for o in sims:
+            for l in LADDER[o["mkt"]]:
+                ps[o["mkt"]].append((o["sims"] > l).mean())
+                hs[o["mkt"]].append(float(o["actual"] > l))
+        return len(sims)
+    rows += collect(out)
+    last = max(y for y in range(CAL, CAL + 50) if os.path.exists(f"{SEASONS}props_players_{y}.csv"))
+    for y in range(CAL_FIRST, last + 1):
+        if y == CAL:
+            continue
+        out, _, _ = simulate(calibrate=y)
         for o in out:
-            if o["mkt"] == mkt:
-                for l in lines:
-                    ps.append((o["sims"] > l).mean())
-                    hs.append(float(o["actual"] > l))
-        iso = IsotonicRegression(y_min=.005, y_max=.995, out_of_bounds="clip").fit(ps, hs)
+            if o["mkt"] != "receptions":
+                o["sims"] = np.round(o["sims"] * cal["mean_" + o["mkt"]])
+            if o["mkt"] == "rec_yards" and o["qc"]:
+                o["sims"] = np.round(o["sims"] * cal["qb_change_rec_yards"])
+        rows += collect(out)
+    for mkt in LADDER:
+        iso = IsotonicRegression(y_min=.005, y_max=.995, out_of_bounds="clip").fit(ps[mkt], hs[mkt])
         cal["iso_" + mkt] = [list(map(float, iso.X_thresholds_)), list(map(float, iso.y_thresholds_))]
     cal["fitted"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-    cal["rows"] = len(out)
+    cal["seasons"] = [CAL_FIRST, last]
+    cal["rows"] = rows
     with open(CALIB, "w") as f:
         json.dump(cal, f)
     print("Props calibration:", {k: v for k, v in cal.items() if not k.startswith("iso")})

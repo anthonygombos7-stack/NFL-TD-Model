@@ -9,8 +9,7 @@ COL = {"receptions": "rec", "rec_yards": "recy", "rush_yards": "ry"}
 VOL = {"receptions": "tgt", "rec_yards": "tgt", "rush_yards": "car"}
 UP = {"et", "ed", "avg20", "ew3", "ew10", "med10", "vol3", "vol10"}
 def seasonRows(y):
-    P.CAL = y
-    out, H, _ = P.simulate(calibrate=True)
+    out, H, _ = P.simulate(calibrate=y)
     G = P.loadSeasons("games", y).drop_duplicates("game_id").set_index("game_id")
     cal = json.load(open(P.CALIB))
     rows = []
