@@ -368,7 +368,7 @@ function renderReport() {
   ].map(([b, s]) => `<div class="panel stat"><b>${b}</b><span>${s}</span></div>`).join("");
   $("calib").innerHTML = R.calibration.filter((c) => c.n >= 100).map((c) =>
     `<div class="cal"><span>${esc(c.range)}</span><div class="track"><i style="width:${c.predicted * 100 / 0.7}%"></i><s style="left:${c.actual * 100 / 0.7}%"></s></div><span class="num">${pct(c.actual)} of ${c.n.toLocaleString()}</span></div>`).join("");
-  const kinds = { glm: "Poisson", gbm: "Boosted trees", logistic: "Logistic" };
+  const kinds = { glm: "Poisson", gbm: "Boosted trees", logistic: "Logistic", blend: "Logistic + boosted trees" };
   $("versions").innerHTML = `<tr><th>Version tested</th><th>Recency (games)</th><th>Log loss</th></tr>` +
     R.versions.slice().sort((a, b) => a.logLoss - b.logLoss).map((v) =>
       `<tr><td>${kinds[v.kind]}${v.kind === R.chosen.kind && v.halflife === R.chosen.halflife ? " <span class=\"hit\">used</span>" : ""}</td><td>${v.halflife}</td><td>${v.logLoss.toFixed(4)}</td></tr>`).join("") +

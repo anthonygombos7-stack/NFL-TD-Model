@@ -28,7 +28,11 @@ DRIVER_GROUPS = {
     "weather": ["rainRec", "windRec", "coldRec", "snowRec", "snowRush"],
     "role": ["isQB", "isRB", "isWR", "experience", "seasonGames", "dropbacks", "qbRush", "qbGoal", "qbCarries", "qbLogX", "qbImplied"],
 }
-VERSIONS = [{"kind": k, "halflife": h} for k in ("glm", "gbm", "logistic") for h in (4, 8, 16)]
+# "blend" averages the logistic chance with a boosted-tree model that is only allowed to move one way on usage features
+VERSIONS = [{"kind": k, "halflife": h} for k in ("glm", "gbm", "logistic") for h in (4, 8, 16)] + [{"kind": "blend", "halflife": 4}]
+# more of any of these can only raise a player's chance in the boosted trees; everything else is unconstrained
+MONOTONE_UP = {"shareOfTeam", "logXTD", "xRush", "xRec", "tds", "redShare", "goalCarries", "goalTargets", "carries", "targets",
+               "targetShare", "implied", "oppTDs", "oppXTD", "endZone", "endZoneShare", "goalShare", "snapPct", "shareBoost"}
 def features(df, h):
     X = pd.DataFrame(index=df.index)
     implied = df["implied"].fillna(22.0)
@@ -122,6 +126,11 @@ class TDModel:
             self.model = PoissonRegressor(alpha=1e-4, max_iter=1000).fit(Z, df["tds"])
         else:
             self.model = LogisticRegression(C=1.0, max_iter=2000).fit(Z, df["anyTD"].astype(int))
+        if self.kind == "blend":
+            self.trees = HistGradientBoostingRegressor(loss="poisson", max_iter=250, learning_rate=0.05, max_leaf_nodes=15,
+                                                       min_samples_leaf=80, l2_regularization=1.0, random_state=0,
+                                                       monotonic_cst=[int(c in MONOTONE_UP) for c in self.columns])
+            self.trees.fit(X, df["tds"])
         return self
     def expected(self, df):
         X = features(df, self.halflife)[self.columns]
@@ -131,12 +140,14 @@ class TDModel:
         if self.kind == "glm":
             return self.model.predict(Z)
         p = self.model.predict_proba(Z)[:, 1]
+        if self.kind == "blend":
+            p = (p + 1 - np.exp(-np.clip(self.trees.predict(X), 1e-6, None))) / 2
         return -np.log(1 - p)
     def prob(self, df):
         return 1 - np.exp(-self.expected(df))
     def drivers(self, df):
         # each feature's push on the prediction (coefficient times how far the player is from the average player-game),
-        # grouped into plain-language reasons; in log-odds for the logistic version and log expected TDs for Poisson
+        # grouped into plain-language reasons; in log-odds for the logistic version (and the logistic half of the blend) and log expected TDs for Poisson
         if self.kind == "gbm":
             return None
         X = features(df, self.halflife)[self.columns]
