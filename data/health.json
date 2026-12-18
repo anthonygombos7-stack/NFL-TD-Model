@@ -1,5 +1,5 @@
 {
- "checked": "2026-12-18T14:08+00:00",
+ "checked": "2026-12-18T15:00+00:00",
  "healthy": true,
  "checks": {
   "predictions": {
@@ -12,11 +12,11 @@
   },
   "odds": {
    "ok": true,
-   "detail": "prices from 2026-12-17T22:52:17+00:00 (15h old)"
+   "detail": "prices from 2026-12-18T15:00:10+00:00 (0h old)"
   },
   "oddsCredits": {
    "ok": true,
-   "detail": "260 credits left"
+   "detail": "245 credits left"
   },
   "site": {
    "ok": true,
