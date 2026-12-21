@@ -124,6 +124,7 @@
    "close": 600,
    "closeAt": "2026-12-20T21:09+00:00",
    "closeProb": 0.2156,
+   "clv": -0.011,
    "flaggedAt": "2026-12-18T15:00+00:00",
    "game": "2026_15_DAL_LA",
    "market": 0.1429,
@@ -133,6 +134,8 @@
    "pos": "WR",
    "price": 550,
    "prob": 0.2044,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "LA",
    "week": 15
@@ -141,6 +144,7 @@
    "close": 600,
    "closeAt": "2026-12-20T21:09+00:00",
    "closeProb": 0.2068,
+   "clv": 0.0095,
    "flaggedAt": "2026-12-18T15:00+00:00",
    "game": "2026_15_DAL_LA",
    "market": 0.1429,
@@ -150,6 +154,8 @@
    "pos": "TE",
    "price": 650,
    "prob": 0.202,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "LA",
    "week": 15
@@ -157,6 +163,7 @@
   "2026_15_DEN_LV|00-0038563": {
    "close": 400,
    "closeAt": "2026-12-20T21:09+00:00",
+   "clv": 0.0,
    "flaggedAt": "2026-12-20T21:09+00:00",
    "game": "2026_15_DEN_LV",
    "market": 0.2222,
@@ -166,6 +173,8 @@
    "pos": "WR",
    "price": 400,
    "prob": 0.2433,
+   "profit": 400.0,
+   "result": "won",
    "season": 2026,
    "team": "LV",
    "week": 15
@@ -291,6 +300,7 @@
    "close": 430,
    "closeAt": "2026-12-20T19:52+00:00",
    "closeProb": 0.2137,
+   "clv": 0.0,
    "flaggedAt": "2026-12-20T16:26+00:00",
    "game": "2026_15_NYJ_ARI",
    "market": 0.2041,
@@ -300,6 +310,8 @@
    "pos": "TE",
    "price": 430,
    "prob": 0.2107,
+   "profit": 430.0,
+   "result": "won",
    "season": 2026,
    "team": "NYJ",
    "week": 15
@@ -308,6 +320,7 @@
    "close": 500,
    "closeAt": "2026-12-20T19:52+00:00",
    "closeProb": 0.2086,
+   "clv": 0.0128,
    "flaggedAt": "2026-12-18T15:00+00:00",
    "game": "2026_15_NYJ_ARI",
    "market": 0.1538,
@@ -317,6 +330,8 @@
    "pos": "WR",
    "price": 550,
    "prob": 0.2055,
+   "profit": 550.0,
+   "result": "won",
    "season": 2026,
    "team": "ARI",
    "week": 15
@@ -1525,6 +1540,7 @@
    "close": 300,
    "closeAt": "2026-12-20T21:09+00:00",
    "closeProb": 0.3018,
+   "clv": -0.0064,
    "flaggedAt": "2026-12-18T15:00+00:00",
    "game": "2026_15_DEN_LV",
    "market": 0.25,
@@ -1534,6 +1550,8 @@
    "pos": "WR",
    "price": 290,
    "prob": 0.3019,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "DEN",
    "week": 15
@@ -1542,6 +1560,7 @@
    "close": 230,
    "closeAt": "2026-12-20T21:09+00:00",
    "closeProb": 0.3018,
+   "clv": 0.0,
    "flaggedAt": "2026-12-18T15:00+00:00",
    "game": "2026_15_DEN_LV",
    "market": 0.3333,
@@ -1551,6 +1570,8 @@
    "pos": "WR",
    "price": 230,
    "prob": 0.3288,
+   "profit": 230.0,
+   "result": "won",
    "season": 2026,
    "team": "DEN",
    "week": 15
@@ -1559,6 +1580,7 @@
    "close": 220,
    "closeAt": "2026-12-20T21:09+00:00",
    "closeProb": 0.3386,
+   "clv": 0.0,
    "flaggedAt": "2026-12-18T15:00+00:00",
    "game": "2026_15_DEN_LV",
    "market": 0.3125,
@@ -1568,6 +1590,8 @@
    "pos": "RB",
    "price": 220,
    "prob": 0.3501,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "DEN",
    "week": 15
@@ -1704,8 +1728,8 @@
   },
   "2026_15_NE_KC|00-0030506": {
    "close": 220,
-   "closeAt": "2026-12-21T00:12+00:00",
-   "closeProb": 0.3163,
+   "closeAt": "2026-12-21T01:22+00:00",
+   "closeProb": 0.3155,
    "flaggedAt": "2026-12-15T07:00+00:00",
    "game": "2026_15_NE_KC",
    "market": 0.3448,
@@ -1721,8 +1745,8 @@
   },
   "2026_15_NE_KC|00-0039894": {
    "close": 600,
-   "closeAt": "2026-12-21T00:12+00:00",
-   "closeProb": 0.1902,
+   "closeAt": "2026-12-21T01:22+00:00",
+   "closeProb": 0.1899,
    "flaggedAt": "2026-12-15T07:00+00:00",
    "game": "2026_15_NE_KC",
    "market": 0.2222,
@@ -1738,8 +1762,8 @@
   },
   "2026_15_NE_KC|00-0041013": {
    "close": 470,
-   "closeAt": "2026-12-21T00:12+00:00",
-   "closeProb": 0.305,
+   "closeAt": "2026-12-21T01:22+00:00",
+   "closeProb": 0.3098,
    "flaggedAt": "2026-12-15T01:35+00:00",
    "game": "2026_15_NE_KC",
    "market": 0.2222,
@@ -1777,6 +1801,7 @@
    "close": 260,
    "closeAt": "2026-12-20T19:52+00:00",
    "closeProb": 0.3366,
+   "clv": -0.0079,
    "flaggedAt": "2026-12-18T15:00+00:00",
    "game": "2026_15_NYJ_ARI",
    "market": 0.3077,
@@ -1786,6 +1811,8 @@
    "pos": "WR",
    "price": 250,
    "prob": 0.3413,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "NYJ",
    "week": 15
@@ -1794,6 +1821,7 @@
    "close": 340,
    "closeAt": "2026-12-20T19:52+00:00",
    "closeProb": 0.2661,
+   "clv": 0.0,
    "flaggedAt": "2026-12-20T16:26+00:00",
    "game": "2026_15_NYJ_ARI",
    "market": 0.2273,
@@ -1803,6 +1831,8 @@
    "pos": "WR",
    "price": 340,
    "prob": 0.2596,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "NYJ",
    "week": 15
@@ -1914,5 +1944,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-21T00:12+00:00"
+ "updated": "2026-12-21T01:22+00:00"
 }
