@@ -43,3 +43,11 @@ Written by the Thursday research run; a separate review decides what ships.
 - B) Only 20%+ chances, model vs FanDuel: edge 2 pts gives 88 bets, ROI +26% (interval -15% to +66%); with the 10-pt cap 72 bets, +42% (-2% to +91%). Positive in weeks 14-15 (+45..+94%) but -67..-72% in week 13. Mostly comes from the model underrating 20%+ players: simply betting every 20%+ model player returns +8% (343 bets, won 36.7% vs 32.9% predicted), so the "edge" filter adds little.
 - Conflict: earlier replays (2025 with estimated prices, 2026 wk 1-12) favoured the 25% bar over 20% in every setting. The 3-week sample does not overturn that.
 - Next: re-run on 4 weeks (Tue 2026-12-29), then 2027 preseason; the cleaner fix is a model-side correction for the 20%+ underrating (model 20-30% band won 29.9% vs 24.1% predicted, 40%+ won 57.9% vs 50.0%), testable on the full 2016-26 backtest rather than on 1,000 priced rows.
+
+### 2026-12-22 follow-up 2: model-side fix for under-rated 20%+ chances (full backtest)
+
+- Status: REJECTED. No branch. Command: `python -m research.calib_test` (leave-one-season-out on data/backtest.csv, 56,738 walk-forward rows, 2016-26; each season corrected using only the other seasons).
+- The gap is real but small: actual minus predicted is +0.95 pts (20-30%), +1.2 (30-40%), +2.0 (40-60%) over 11 years, positive in most seasons (20-40% band: +1.2 pts in 2026, +1.5 in 2025, +2.7 in 2024). By position (20%+ rows): QB +3.8, RB +1.8, WR +0.9, TE +0.1. The 10-20% band runs 0.8 pts high. The +6 pt gap in the 3-week priced sample was mostly noise.
+- Corrections tried (log loss 0.47627 baseline): isotonic 0.47665 (worse); logit slope/intercept on all rows 0.47611; same fit on 20%+ only 0.47616 (2026: 0.47114 -> 0.47065, 6 of 11 seasons better); band shift 20%+ 0.47620.
+- Against the pipeline's existing recalibration (already moves 25-40% and 60%+): current recal alone 0.47618; plus the 20%+ fit 0.47617, so the extra gain is 0.00001, below the 0.0001 bar. Existing recalibration already captures this.
+- Takeaway: the model's probabilities are well calibrated on the long history; the Top plays shortfall is not a calibration bug. Profit depends on beating FanDuel's price, which the 3-week sample says the model does not yet do.
