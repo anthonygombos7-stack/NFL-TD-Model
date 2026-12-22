@@ -22,3 +22,15 @@ Written by the Thursday research run; a separate review decides what ships.
 - Brier: 0.15306 -> 0.15291
 - Also tried (same run): boosted trees alone 0.47793, monotone trees alone 0.47793 (both worse), logistic + unconstrained trees 0.47629 (9 of 11 seasons, 2026 0.47139).
 - Risks: small gain (0.0003); 50/50 weight not tuned, but the monotone variant was picked over the unconstrained one on a near-tie. Recalibration bands were designed for the logistic model. Refits are slower (trees fit once per week). "Why" reasons explain only half the number. Merging may conflict on model_report.json/backtest.csv; if so rerun `python -m src.tdmodel.train`. Baseline differs from 0.47667 because it includes newer games.
+
+## 2026-12-22: Why Top plays aren't profitable yet (model vs market, weeks 13-15)
+
+- Status: PENDING DATA, not a ship candidate. No branch. Re-run `python -m research.market_check` after week 16 grades (Tue 2026-12-29) to reach the 4 weeks the rules ask for before shipping any market-based change.
+- Ran on 981 graded priced player-games (weeks 13-15, `data/price_archive.json`). Bet-all-at-FanDuel ROI is -2.6%, so FanDuel's price is the baseline to beat.
+- Log loss: model 0.4378 vs no-vig market 0.4236; market better in every week (0.411/0.421/0.436 vs 0.422/0.435/0.453) and for RB, WR, TE (QB tied). Leave-one-week-out stacking gives the model ~0 weight (coefficients -0.08/-0.09/+0.12 on model, ~1.0 on market) and ties the market alone (0.4241).
+- The biggest "edges" are the least reliable: model edge of 5+ pts over FanDuel won 9.0% vs the model's 15.7% claim (n=223, ROI -6%); 2-5 pts won 12.4% vs 14.8% (n=234, ROI -9%). Longshots under 10% were overrated (won 5.2% vs model 8.2%, ROI -40%). Model underrated the 40%+ group (57.9% vs 50.0%) and 20-30% group (29.9% vs 24.1%).
+- Subsets that look profitable (20%+ chance with 3+ pt edge: n=72, ROI +40%; QBs +42%; WR/TE at market 30%+: +14%) are tiny and flip sign under small changes (a 25% model weight gives -25%), so treat as noise.
+- Popularity ("most bet on") test, 3 weeks, 981 rows: no bucket misses the market by 2+ pts with n >= 300 (shade, line move and favourite rank all near zero correlation). Price moves from open to kickoff are efficient too (shortened 2+ pts: scored 33.9% vs market 33.5%). Stale-line test: 52 stale lines, ROI -1.5%, nothing.
+- Read: one bad week is noise (week 13 was 2 wins vs 5.75 expected). Season Top plays ROI -3% on 75 bets is inside the noise, but the model has shown no edge over the market in 3 weeks, so profit cannot be promised.
+- Candidate fix to test at 4+ weeks: shrink model toward the market for betting (blend chance = 0.25-0.5 model + market, require the blend to beat FanDuel), or bet only 20%+ chances where the model's underrating shows. Also fixed `research/popularity.py` (crashed on a -100 price).
+- Risks: only 3 weeks; selection on 1,000 rows has ~±10 pts of ROI noise per subset.

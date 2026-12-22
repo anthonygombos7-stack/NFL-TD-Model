@@ -11,7 +11,8 @@ import pandas as pd
 ARCHIVE = "data/price_archive.json"
 OUT = "research/popularity.csv"
 def implied(a):
-    return np.where(a > 0, 100 / (a + 100), -a / (-a + 100)) if a is not None else np.nan
+    a = None if a is None else float(a)
+    return (100 / (a + 100) if a > 0 else -a / (-a + 100)) if a is not None else np.nan
 def build():
     with open(ARCHIVE) as f:
         arc = json.load(f)
