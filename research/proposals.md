@@ -34,3 +34,12 @@ Written by the Thursday research run; a separate review decides what ships.
 - Read: one bad week is noise (week 13 was 2 wins vs 5.75 expected). Season Top plays ROI -3% on 75 bets is inside the noise, but the model has shown no edge over the market in 3 weeks, so profit cannot be promised.
 - Candidate fix to test at 4+ weeks: shrink model toward the market for betting (blend chance = 0.25-0.5 model + market, require the blend to beat FanDuel), or bet only 20%+ chances where the model's underrating shows. Also fixed `research/popularity.py` (crashed on a -100 price).
 - Risks: only 3 weeks; selection on 1,000 rows has ~±10 pts of ROI noise per subset.
+
+### 2026-12-22 follow-up: the two candidate fixes, run on weeks 13-15 (`python -m research.fix_test`)
+
+- Status: REJECTED for now (nothing statistically separable from noise); re-run after week 16 grades. No branch, rule unchanged (Top plays: 25% chance, 2-pt edge, 10-pt cap).
+- Baseline (current rule, replayed on archive prices): 34 bets, ROI +3%, 90% interval -47% to +52%.
+- A) Shrink toward market: results flip sign with the edge bar, so it is noise. 25% model weight: edge 1 pt, blend 20%+ gives 73 bets +21%; edge 2 pts gives 34 bets -25%. 50% weight: +5% / +23% / -6% across settings. Intervals all span zero by +-30 to 60 pts.
+- B) Only 20%+ chances, model vs FanDuel: edge 2 pts gives 88 bets, ROI +26% (interval -15% to +66%); with the 10-pt cap 72 bets, +42% (-2% to +91%). Positive in weeks 14-15 (+45..+94%) but -67..-72% in week 13. Mostly comes from the model underrating 20%+ players: simply betting every 20%+ model player returns +8% (343 bets, won 36.7% vs 32.9% predicted), so the "edge" filter adds little.
+- Conflict: earlier replays (2025 with estimated prices, 2026 wk 1-12) favoured the 25% bar over 20% in every setting. The 3-week sample does not overturn that.
+- Next: re-run on 4 weeks (Tue 2026-12-29), then 2027 preseason; the cleaner fix is a model-side correction for the 20%+ underrating (model 20-30% band won 29.9% vs 24.1% predicted, 40%+ won 57.9% vs 50.0%), testable on the full 2016-26 backtest rather than on 1,000 priced rows.
