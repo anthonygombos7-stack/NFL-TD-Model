@@ -51,3 +51,12 @@ Written by the Thursday research run; a separate review decides what ships.
 - Corrections tried (log loss 0.47627 baseline): isotonic 0.47665 (worse); logit slope/intercept on all rows 0.47611; same fit on 20%+ only 0.47616 (2026: 0.47114 -> 0.47065, 6 of 11 seasons better); band shift 20%+ 0.47620.
 - Against the pipeline's existing recalibration (already moves 25-40% and 60%+): current recal alone 0.47618; plus the 20%+ fit 0.47617, so the extra gain is 0.00001, below the 0.0001 bar. Existing recalibration already captures this.
 - Takeaway: the model's probabilities are well calibrated on the long history; the Top plays shortfall is not a calibration bug. Profit depends on beating FanDuel's price, which the 3-week sample says the model does not yet do.
+
+## 2026-12-24: Receiver-with-this-QB split
+
+- Status: REJECTED (gain below the 0.0001 bar). No branch.
+- What and why: WR/TE recency-weighted (halflife 8) xTD share in earlier games with this game's QB minus the same over all his games on the team, shrunk by n/(n+4), plus that x implied points. Meant to catch a receiver who does better or worse with a particular QB.
+- Command: `python -m research.qbsplit_test` (walk-forward blend, halflife 4, seasons 2016+, features built 2026-12-24)
+- Log loss: 0.47642 -> 0.47639 (2016-25: 0.47666 -> 0.47664; 2026: 0.47335 -> 0.47328; rows with split of 2+ pts, n=2,353: 0.52762 -> 0.52695). Better in 6 of 11 seasons.
+- Brier: 0.15297 -> 0.15295
+- Risks: none, nothing changed. The test even flatters the idea (played games use the QB who took most dropbacks). Baseline differs from model_report.json's 0.47627 because it includes newer games.
