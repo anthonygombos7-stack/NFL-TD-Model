@@ -1,10 +1,10 @@
 {
- "checked": "2026-12-25T16:59+00:00",
+ "checked": "2026-12-25T17:53+00:00",
  "healthy": true,
  "checks": {
   "predictions": {
    "ok": true,
-   "detail": "378 players priced for week 16 (15 games left)"
+   "detail": "379 players priced for week 16 (15 games left)"
   },
   "injuries": {
    "ok": true,
@@ -12,7 +12,7 @@
   },
   "odds": {
    "ok": true,
-   "detail": "prices from 2026-12-25T15:00:46+00:00 (2h old)"
+   "detail": "prices from 2026-12-25T15:00:46+00:00 (3h old)"
   },
   "oddsCredits": {
    "ok": true,
