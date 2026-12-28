@@ -540,6 +540,7 @@
    "close": 430,
    "closeAt": "2026-12-28T01:00+00:00",
    "closeProb": 0.2504,
+   "clv": 0.0132,
    "flaggedAt": "2026-12-22T03:08+00:00",
    "game": "2026_16_JAX_DAL",
    "market": 0.2222,
@@ -549,6 +550,8 @@
    "pos": "WR",
    "price": 470,
    "prob": 0.2278,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "JAX",
    "week": 16
@@ -592,8 +595,8 @@
   },
   "2026_16_NYG_DET|00-0035250": {
    "close": 2200,
-   "closeAt": "2026-12-28T05:32+00:00",
-   "closeProb": 0.214,
+   "closeAt": "2026-12-28T09:22+00:00",
+   "closeProb": 0.2169,
    "flaggedAt": "2026-12-22T12:00+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.1818,
@@ -609,8 +612,8 @@
   },
   "2026_16_NYG_DET|00-0041042": {
    "close": 370,
-   "closeAt": "2026-12-28T05:32+00:00",
-   "closeProb": 0.2326,
+   "closeAt": "2026-12-28T09:22+00:00",
+   "closeProb": 0.2307,
    "flaggedAt": "2026-12-28T01:30+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.2222,
@@ -2424,6 +2427,7 @@
    "close": 160,
    "closeAt": "2026-12-28T01:00+00:00",
    "closeProb": 0.4078,
+   "clv": 0.021,
    "flaggedAt": "2026-12-22T03:08+00:00",
    "game": "2026_16_JAX_DAL",
    "market": 0.3704,
@@ -2433,6 +2437,8 @@
    "pos": "WR",
    "price": 175,
    "prob": 0.402,
+   "profit": 175.0,
+   "result": "won",
    "season": 2026,
    "team": "JAX",
    "week": 16
@@ -2441,6 +2447,7 @@
    "close": 290,
    "closeAt": "2026-12-28T01:00+00:00",
    "closeProb": 0.3378,
+   "clv": -0.0139,
    "flaggedAt": "2026-12-22T03:08+00:00",
    "game": "2026_16_JAX_DAL",
    "market": 0.3333,
@@ -2450,6 +2457,8 @@
    "pos": "RB",
    "price": 270,
    "prob": 0.3319,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "JAX",
    "week": 16
@@ -2458,6 +2467,7 @@
    "close": 600,
    "closeAt": "2026-12-28T01:00+00:00",
    "closeProb": 0.3393,
+   "clv": -0.0238,
    "flaggedAt": "2026-12-22T03:08+00:00",
    "game": "2026_16_JAX_DAL",
    "market": 0.2703,
@@ -2467,6 +2477,8 @@
    "pos": "RB",
    "price": 500,
    "prob": 0.3339,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "JAX",
    "week": 16
@@ -2530,8 +2542,8 @@
   },
   "2026_16_NYG_DET|00-0039384": {
    "close": 370,
-   "closeAt": "2026-12-28T05:32+00:00",
-   "closeProb": 0.2666,
+   "closeAt": "2026-12-28T09:22+00:00",
+   "closeProb": 0.2719,
    "flaggedAt": "2026-12-22T12:00+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.25,
@@ -2592,5 +2604,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-28T05:32+00:00"
+ "updated": "2026-12-28T09:22+00:00"
 }
