@@ -592,8 +592,8 @@
   },
   "2026_16_NYG_DET|00-0035250": {
    "close": 2200,
-   "closeAt": "2026-12-28T01:00+00:00",
-   "closeProb": 0.2142,
+   "closeAt": "2026-12-28T01:30+00:00",
+   "closeProb": 0.2151,
    "flaggedAt": "2026-12-22T12:00+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.1818,
@@ -607,10 +607,27 @@
    "team": "NYG",
    "week": 16
   },
+  "2026_16_NYG_DET|00-0041042": {
+   "close": 370,
+   "closeAt": "2026-12-28T01:30+00:00",
+   "flaggedAt": "2026-12-28T01:30+00:00",
+   "game": "2026_16_NYG_DET",
+   "market": 0.2222,
+   "name": "Malachi Fields",
+   "opp": "DET",
+   "playerId": "00-0041042",
+   "pos": "WR",
+   "price": 370,
+   "prob": 0.2342,
+   "season": 2026,
+   "team": "NYG",
+   "week": 16
+  },
   "2026_16_SF_KC|00-0041013": {
    "close": 700,
    "closeAt": "2026-12-27T20:54+00:00",
    "closeProb": 0.2612,
+   "clv": 0.0,
    "flaggedAt": "2026-12-26T10:52+00:00",
    "game": "2026_16_SF_KC",
    "market": 0.1538,
@@ -620,6 +637,8 @@
    "pos": "RB",
    "price": 700,
    "prob": 0.2429,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "KC",
    "week": 16
@@ -628,6 +647,7 @@
    "close": 340,
    "closeAt": "2026-12-27T20:54+00:00",
    "closeProb": 0.2481,
+   "clv": 0.0,
    "flaggedAt": "2026-12-27T16:04+00:00",
    "game": "2026_16_SF_KC",
    "market": 0.2381,
@@ -637,6 +657,8 @@
    "pos": "RB",
    "price": 340,
    "prob": 0.2481,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "SF",
    "week": 16
@@ -665,6 +687,7 @@
    "close": 450,
    "closeAt": "2026-12-27T20:54+00:00",
    "closeProb": 0.2528,
+   "clv": -0.0182,
    "flaggedAt": "2026-12-25T15:00+00:00",
    "game": "2026_16_TEN_LV",
    "market": 0.1667,
@@ -674,6 +697,8 @@
    "pos": "WR",
    "price": 400,
    "prob": 0.2479,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "LV",
    "week": 16
@@ -2504,8 +2529,8 @@
   },
   "2026_16_NYG_DET|00-0039384": {
    "close": 370,
-   "closeAt": "2026-12-28T01:00+00:00",
-   "closeProb": 0.2735,
+   "closeAt": "2026-12-28T01:30+00:00",
+   "closeProb": 0.2685,
    "flaggedAt": "2026-12-22T12:00+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.25,
@@ -2543,6 +2568,7 @@
    "close": 260,
    "closeAt": "2026-12-27T20:54+00:00",
    "closeProb": 0.3323,
+   "clv": 0.0075,
    "flaggedAt": "2026-12-25T15:00+00:00",
    "game": "2026_16_TEN_LV",
    "market": 0.2667,
@@ -2552,6 +2578,8 @@
    "pos": "WR",
    "price": 270,
    "prob": 0.3296,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "LV",
    "week": 16
@@ -2563,5 +2591,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-28T01:00+00:00"
+ "updated": "2026-12-28T01:30+00:00"
 }
