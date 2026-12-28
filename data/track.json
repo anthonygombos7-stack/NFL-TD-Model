@@ -523,6 +523,7 @@
    "close": 700,
    "closeAt": "2026-12-27T17:48+00:00",
    "closeProb": 0.2009,
+   "clv": 0.0197,
    "flaggedAt": "2026-12-27T13:59+00:00",
    "game": "2026_16_CLE_BAL",
    "market": 0.1081,
@@ -532,6 +533,8 @@
    "pos": "TE",
    "price": 850,
    "prob": 0.2009,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "BAL",
    "week": 16
@@ -560,6 +563,7 @@
    "close": 400,
    "closeAt": "2026-12-28T01:00+00:00",
    "closeProb": 0.2221,
+   "clv": 0.0077,
    "flaggedAt": "2026-12-22T03:08+00:00",
    "game": "2026_16_JAX_DAL",
    "market": 0.2222,
@@ -569,6 +573,8 @@
    "pos": "WR",
    "price": 420,
    "prob": 0.218,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "JAX",
    "week": 16
@@ -595,8 +601,8 @@
   },
   "2026_16_NYG_DET|00-0035250": {
    "close": 2200,
-   "closeAt": "2026-12-28T12:03+00:00",
-   "closeProb": 0.2169,
+   "closeAt": "2026-12-28T13:27+00:00",
+   "closeProb": 0.2139,
    "flaggedAt": "2026-12-22T12:00+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.1818,
@@ -612,8 +618,8 @@
   },
   "2026_16_NYG_DET|00-0041042": {
    "close": 370,
-   "closeAt": "2026-12-28T12:03+00:00",
-   "closeProb": 0.2307,
+   "closeAt": "2026-12-28T13:27+00:00",
+   "closeProb": 0.2294,
    "flaggedAt": "2026-12-28T01:30+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.2222,
@@ -711,6 +717,7 @@
    "close": 400,
    "closeAt": "2026-12-27T20:54+00:00",
    "closeProb": 0.225,
+   "clv": 0.0,
    "flaggedAt": "2026-12-27T07:20+00:00",
    "game": "2026_16_TEN_LV",
    "market": 0.1905,
@@ -720,6 +727,8 @@
    "pos": "WR",
    "price": 400,
    "prob": 0.2233,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "LV",
    "week": 16
@@ -2527,6 +2536,7 @@
    "close": 360,
    "closeAt": "2026-12-27T17:48+00:00",
    "closeProb": 0.2847,
+   "clv": 0.0046,
    "flaggedAt": "2026-12-25T15:00+00:00",
    "game": "2026_16_NE_NYJ",
    "market": 0.2128,
@@ -2536,14 +2546,16 @@
    "pos": "WR",
    "price": 370,
    "prob": 0.2758,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "NYJ",
    "week": 16
   },
   "2026_16_NYG_DET|00-0039384": {
    "close": 370,
-   "closeAt": "2026-12-28T12:03+00:00",
-   "closeProb": 0.2719,
+   "closeAt": "2026-12-28T13:27+00:00",
+   "closeProb": 0.2698,
    "flaggedAt": "2026-12-22T12:00+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.25,
@@ -2604,5 +2616,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-28T12:03+00:00"
+ "updated": "2026-12-28T13:27+00:00"
 }
