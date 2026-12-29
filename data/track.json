@@ -603,6 +603,7 @@
    "close": 2500,
    "closeAt": "2026-12-29T00:14+00:00",
    "closeProb": 0.2128,
+   "clv": 0.0027,
    "flaggedAt": "2026-12-22T12:00+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.1818,
@@ -612,6 +613,8 @@
    "pos": "RB",
    "price": 2700,
    "prob": 0.2006,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "NYG",
    "week": 16
@@ -620,6 +623,7 @@
    "close": 380,
    "closeAt": "2026-12-29T00:14+00:00",
    "closeProb": 0.2277,
+   "clv": -0.0044,
    "flaggedAt": "2026-12-28T01:30+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.2222,
@@ -629,6 +633,8 @@
    "pos": "WR",
    "price": 370,
    "prob": 0.2342,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "NYG",
    "week": 16
@@ -733,10 +739,26 @@
    "team": "LV",
    "week": 16
   },
+  "2026_17_BAL_CIN|00-0036442": {
+   "close": 600,
+   "closeAt": "2026-12-29T06:06+00:00",
+   "flaggedAt": "2026-12-29T06:06+00:00",
+   "game": "2026_17_BAL_CIN",
+   "market": 0.1538,
+   "name": "Joe Burrow",
+   "opp": "BAL",
+   "playerId": "00-0036442",
+   "pos": "QB",
+   "price": 600,
+   "prob": 0.2042,
+   "season": 2026,
+   "team": "CIN",
+   "week": 17
+  },
   "2026_17_SEA_CAR|00-0033908": {
    "close": 390,
-   "closeAt": "2026-12-29T04:21+00:00",
-   "closeProb": 0.2437,
+   "closeAt": "2026-12-29T06:06+00:00",
+   "closeProb": 0.2385,
    "flaggedAt": "2026-12-29T02:07+00:00",
    "game": "2026_17_SEA_CAR",
    "market": 0.2,
@@ -2572,6 +2594,7 @@
   "2026_16_NYG_DET|00-0037240": {
    "close": 130,
    "closeAt": "2026-12-29T00:14+00:00",
+   "clv": 0.0,
    "flaggedAt": "2026-12-29T00:14+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.4545,
@@ -2581,6 +2604,8 @@
    "pos": "WR",
    "price": 130,
    "prob": 0.4612,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "DET",
    "week": 16
@@ -2589,6 +2614,7 @@
    "close": 360,
    "closeAt": "2026-12-29T00:14+00:00",
    "closeProb": 0.268,
+   "clv": 0.0507,
    "flaggedAt": "2026-12-22T12:00+00:00",
    "game": "2026_16_NYG_DET",
    "market": 0.25,
@@ -2598,6 +2624,8 @@
    "pos": "RB",
    "price": 500,
    "prob": 0.2509,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "NYG",
    "week": 16
@@ -2644,8 +2672,8 @@
   },
   "2026_17_SEA_CAR|00-0038797": {
    "close": 250,
-   "closeAt": "2026-12-29T04:21+00:00",
-   "closeProb": 0.3503,
+   "closeAt": "2026-12-29T06:06+00:00",
+   "closeProb": 0.401,
    "flaggedAt": "2026-12-29T02:07+00:00",
    "game": "2026_17_SEA_CAR",
    "market": 0.303,
@@ -2666,5 +2694,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2026-12-29T04:21+00:00"
+ "updated": "2026-12-29T06:06+00:00"
 }
