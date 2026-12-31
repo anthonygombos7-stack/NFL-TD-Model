@@ -24,11 +24,12 @@ Metric: log loss (lower is better). Ship only if it improves and the change make
 | 2026-12-17 | Props: boosted trees on each prop line, averaged 50/50 with the simulator (81,686 lines, 2025-26) | 0.43920 -> 0.43863, but rushing yards worse in both seasons and no gain once recalibrated (0.43829 vs 0.43803) | rejected |
 | 2026-12-17 | Props: calibrate percentages on every season since 2022 instead of 2024 only (walk-forward on 2025-26) | 0.43920 -> 0.43803; better for all three props in both seasons; 25-75% lines 3.1 -> 1.6 pts too high | shipped, user approved |
 | 2026-12-24 | Receiver-with-this-QB xTD share split (WR/TE, shrunk n/(n+4)) | 0.47642 -> 0.47639 (2026: 0.47335 -> 0.47328), 6 of 11 seasons | rejected (below 0.0001) |
+| 2026-12-31 | Model + market blend on 4 graded weeks (1,339 rows) | log loss: model 0.4202, 25% model blend 0.4078, market 0.4064; no blend betting rule beats noise | rejected as betting rule (no edge); recheck at season's end |
 
 ## Ideas queue
 - Baseline is now the blend (log loss 0.47627): test new ideas with `{"kind": "blend", "halflife": 4}`, not logistic alone. Recheck the blend at season's end; if 2026 turns worse than logistic, go back.
 - Bet timing (needs ~4 graded weeks in data/price_archive.json): for Top plays and all flagged edges, compare FanDuel's opening price (`open`, Tuesday) with the last pre-kickoff price (`fd`). If flagged players' prices usually shorten, the advice is bet early (Tue/Fri); if they drift, wait for Sunday. Report the average move in implied points and the share that shortened, by day flagged. Ship as a note on Top plays ("bet early"/"wait").
 - Stale-line test (needs ~4 graded weeks): FanDuel is "stale" when its implied chance sits below every other book (`range` min) by 1+ pt. Compare scoring rate vs market, CLV and ROI for stale vs non-stale edges. If stale edges beat the rest with n >= 150, add a "Stale line" tag and rank boost on the board.
-- Model + market blend (needs ~4 weeks in data/price_archive.json)
+- Model + market blend: tested 2026-12-31 (see table); recheck only at season's end
 - "Most bet on" test: do popular players (shortest FanDuel price in the game, FanDuel shading above other books, price shortening open->close) score less than their price says? Run `python -m research.popularity` (writes research/popularity.csv, grows weekly). Needs ~4 graded weeks (~1,000 rows). If a bucket misses the market by 2+ pts with n >= 300, test shade/move/favRank as model features or a bet filter.
 - Two-minute / garbage-time usage weighting

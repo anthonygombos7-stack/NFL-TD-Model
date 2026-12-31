@@ -60,3 +60,14 @@ Written by the Thursday research run; a separate review decides what ships.
 - Log loss: 0.47642 -> 0.47639 (2016-25: 0.47666 -> 0.47664; 2026: 0.47335 -> 0.47328; rows with split of 2+ pts, n=2,353: 0.52762 -> 0.52695). Better in 6 of 11 seasons.
 - Brier: 0.15297 -> 0.15295
 - Risks: none, nothing changed. The test even flatters the idea (played games use the QB who took most dropbacks). Baseline differs from model_report.json's 0.47627 because it includes newer games.
+
+## 2026-12-31: Model + market blend (planned re-run on 4 graded weeks)
+
+- Status: REJECTED as a betting rule. No branch, nothing changed.
+- What and why: the re-run promised on 2026-12-22, now with weeks 13-16 (1,339 graded priced player-games). Blend chance = w x model + (1-w) x no-vig market; test whether it is more accurate and whether betting on it beats FanDuel.
+- Commands: `python -m research.market_check` and `python -m research.fix_test` (price archive; the walk-forward backtest has no historical prices, so it cannot test this and its 0.47627 baseline is unchanged).
+- Log loss: model 0.4202 -> 25% model blend 0.4078, market alone 0.4064, leave-one-week-out stack 0.4076. The market beat the model in all 4 weeks and at RB, WR and TE (not QB). Stacking gives the model about no weight (-0.02 to 0.17).
+- Brier: model 0.1315 -> 25% blend 0.1285, market 0.1285.
+- Betting: no setting is separable from noise. Current rule replayed: 50 bets, ROI -8% (90% interval -45% to +27%). Blend rules at 20%+ chance run from -52% to +1%, flipping with the edge bar. Model-only 20%+ with a 3-pt edge shows +20% (n=93), interval -17% to +65%, negative in weeks 13 and 16.
+- Read: blending would make the shown chances more accurate on priced players, but by copying the market, so it creates no betting edge over FanDuel. Showing blended chances would change what the site is; not proposed. Re-check at season's end.
+- Risks: none, nothing changed.
