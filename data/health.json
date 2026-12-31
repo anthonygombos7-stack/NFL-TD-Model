@@ -1,10 +1,10 @@
 {
- "checked": "2026-12-31T17:07+00:00",
+ "checked": "2026-12-31T18:00+00:00",
  "healthy": true,
  "checks": {
   "predictions": {
    "ok": true,
-   "detail": "407 players priced for week 17 (16 games left)"
+   "detail": "406 players priced for week 17 (16 games left)"
   },
   "injuries": {
    "ok": true,
@@ -12,7 +12,7 @@
   },
   "odds": {
    "ok": true,
-   "detail": "prices from 2026-12-29T12:01:34+00:00 (53h old)"
+   "detail": "prices from 2026-12-29T12:01:34+00:00 (54h old)"
   },
   "oddsCredits": {
    "ok": true,
