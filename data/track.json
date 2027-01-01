@@ -743,6 +743,7 @@
    "close": 470,
    "closeAt": "2027-01-01T00:59+00:00",
    "closeProb": 0.1949,
+   "clv": 0.0326,
    "flaggedAt": "2026-12-29T06:06+00:00",
    "game": "2026_17_BAL_CIN",
    "market": 0.1538,
@@ -752,6 +753,8 @@
    "pos": "QB",
    "price": 600,
    "prob": 0.2042,
+   "profit": -100,
+   "result": "lost",
    "season": 2026,
    "team": "CIN",
    "week": 17
@@ -760,6 +763,7 @@
    "close": 480,
    "closeAt": "2027-01-01T00:59+00:00",
    "closeProb": 0.2063,
+   "clv": 0.0,
    "flaggedAt": "2026-12-31T22:54+00:00",
    "game": "2026_17_BAL_CIN",
    "market": 0.16,
@@ -769,14 +773,16 @@
    "pos": "WR",
    "price": 480,
    "prob": 0.2063,
+   "profit": 480.0,
+   "result": "won",
    "season": 2026,
    "team": "CIN",
    "week": 17
   },
   "2026_17_DET_CHI|00-0037197": {
    "close": 1100,
-   "closeAt": "2027-01-01T05:18+00:00",
-   "closeProb": 0.2093,
+   "closeAt": "2027-01-01T06:16+00:00",
+   "closeProb": 0.2076,
    "flaggedAt": "2026-12-29T18:00+00:00",
    "game": "2026_17_DET_CHI",
    "market": null,
@@ -792,8 +798,8 @@
   },
   "2026_17_SEA_CAR|00-0033908": {
    "close": 400,
-   "closeAt": "2027-01-01T05:18+00:00",
-   "closeProb": 0.2449,
+   "closeAt": "2027-01-01T06:16+00:00",
+   "closeProb": 0.2421,
    "flaggedAt": "2026-12-29T02:07+00:00",
    "game": "2026_17_SEA_CAR",
    "market": 0.2,
@@ -2707,8 +2713,8 @@
   },
   "2026_17_DET_CHI|00-0036275": {
    "close": -175,
-   "closeAt": "2027-01-01T05:18+00:00",
-   "closeProb": 0.6627,
+   "closeAt": "2027-01-01T06:16+00:00",
+   "closeProb": 0.6903,
    "flaggedAt": "2026-12-29T21:58+00:00",
    "game": "2026_17_DET_CHI",
    "market": null,
@@ -2724,8 +2730,8 @@
   },
   "2026_17_SEA_CAR|00-0038797": {
    "close": 250,
-   "closeAt": "2027-01-01T05:18+00:00",
-   "closeProb": 0.353,
+   "closeAt": "2027-01-01T06:16+00:00",
+   "closeProb": 0.3503,
    "flaggedAt": "2026-12-29T02:07+00:00",
    "game": "2026_17_SEA_CAR",
    "market": 0.303,
@@ -2746,5 +2752,5 @@
   "minEdge": 0.02
  },
  "stake": 100,
- "updated": "2027-01-01T05:18+00:00"
+ "updated": "2027-01-01T06:16+00:00"
 }
